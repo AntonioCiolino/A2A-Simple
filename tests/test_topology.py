@@ -54,6 +54,7 @@ async def test_assets_served_and_whitelisted(client):
         assert r.status_code == 200 and r.headers["content-type"].startswith(media), name
     page = (await client.get("/")).text
     assert '<link rel="icon" href="/static/icon.svg"' in page and 'href="/static/icon-180.png"' in page
+    assert '<div class="brand"><img src="/static/icon.svg"' in page  # the sidebar header shows the icon too
     assert "System graph" in (await client.get("/")).text
 @pytest.mark.skipif(not shutil.which("node"), reason="node not installed")
 def test_event_to_edge_mapping():

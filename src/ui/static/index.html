@@ -10,7 +10,8 @@
   body { font: 14px system-ui, sans-serif; margin: 0; background: var(--bg); color: var(--fg); display: flex; }
   nav { width: 200px; flex: none; background: var(--panel); border-right: 1px solid var(--line); display: flex; flex-direction: column; padding: 10px 8px; gap: 2px; transition: width .15s; }
   nav.collapsed { width: 54px; }
-  nav .brand { font-weight: 600; padding: 6px 10px 12px; white-space: nowrap; overflow: hidden; }
+  nav .brand { font-weight: 600; padding: 6px 10px 12px; white-space: nowrap; overflow: hidden; display: flex; align-items: center; gap: 8px; }
+  nav .brand img { flex: none; display: block; }
   nav button.item { all: unset; display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 6px; cursor: pointer; color: var(--muted); white-space: nowrap; overflow: hidden; }
   nav button.item:hover { background: #20242e; color: var(--fg); }
   nav button.item.on { background: #222a3d; color: var(--fg); }
@@ -78,7 +79,7 @@
 </style></head>
 <body>
 <nav id="nav">
-  <div class="brand">&#9670; <span>A2A demo</span></div>
+  <div class="brand"><img src="/static/icon.svg" alt="" width="22" height="22"> <span>A2A demo</span></div>
   <button class="item on" data-v="graph"><span class="ico">&#9678;</span><span class="lbl">Graph</span></button>
   <button class="item" data-v="agents"><span class="ico">&#9881;</span><span class="lbl">Agents</span></button>
   <button class="item" data-v="events"><span class="ico">&#8801;</span><span class="lbl">Live events</span></button>
