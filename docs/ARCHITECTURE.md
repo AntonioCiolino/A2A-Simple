@@ -100,4 +100,4 @@ Auth, an external broker as the default (Redis is an optional backend; NATS/Kafk
 
 ## Size budget
 
-Target about 800 lines of Python in `src/` and one HTML file. A file over about 120 lines is a signal to split or simplify.
+Target about 800 lines of Python in `src/` and one HTML file. A file over about 180 lines is a signal to split or simplify. This is a guideline: readable code that can be discussed in discrete components matters more than the count.
