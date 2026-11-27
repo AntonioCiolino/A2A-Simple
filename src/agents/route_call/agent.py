@@ -3,6 +3,7 @@ from src.agents import AgentError
 
 NAME = "route_call"
 DESCRIPTION = "Route a phone call to a destination, e.g. 'route call to sales'."
+EXAMPLES = ['route call to sales', 'connect me to support', 'transfer this call to billing', 'forward the phone call to sales', 'put me through to the support team', 'patch the call through to billing']  # sample requests; published in the Agent Card for routing
 DESTINATIONS = {"sales": "+1-555-0100", "support": "+1-555-0101", "billing": "+1-555-0102"}
 
 

@@ -7,7 +7,7 @@ from src.bus import topics
 from src.bus.bus import Bus, Message
 from src.store import db
 from . import graph as g
-from .planner import PlannerUnavailable, agent_types, make_planner
+from .planner import PlannerUnavailable, catalog, make_planner
 def find_agent(conn, wanted: list[str]) -> str | None:
     """Id of the first live agent that serves one of the wanted agent types (None if none).
     A down external agent still matches: delivery parks its messages until it is back."""
@@ -32,7 +32,7 @@ class Router:
         return {"mid": s["msg"].payload["message_id"], "text": s["msg"].payload["text"]}
     async def plan(self, s):
         try:
-            types = await self.planner.plan(s["text"], agent_types())
+            types = await self.planner.plan(s["text"], *await catalog(self.conn))
         except PlannerUnavailable as e:  # stay queued on the bus, no attempt consumed
             db.add_event(self.conn, "planner_unavailable", s["msg"].id, {"error": str(e)})
             return {"action": ("park", time.time() + config.PLANNER_PARK_RETRY, f"planner unavailable: {e}")}

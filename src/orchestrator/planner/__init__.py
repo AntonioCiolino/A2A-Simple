@@ -4,10 +4,11 @@ later"; an empty list means "no agent type fits", which the router turns into a 
 import json
 from src import config
 from .base import Planner, PlannerUnavailable
+from .cards import catalog
 from .laya import LayaPlanner
 from .openai_compat import OpenAICompatPlanner
 from .stub import StubPlanner
-__all__ = ["Planner", "PlannerUnavailable", "LayaPlanner", "OpenAICompatPlanner", "StubPlanner", "make_planner", "agent_types"]
+__all__ = ["Planner", "PlannerUnavailable", "LayaPlanner", "OpenAICompatPlanner", "StubPlanner", "make_planner", "agent_types", "catalog"]
 def make_planner(kind: str | None = None) -> Planner:
     kind = kind or config.PLANNER
     if kind == "laya":

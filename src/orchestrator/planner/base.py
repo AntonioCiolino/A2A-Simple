@@ -4,8 +4,9 @@ from src import config
 class PlannerUnavailable(Exception):
     pass
 class Planner:
-    async def plan(self, text: str, agent_types: dict[str, str]) -> list[str]:
-        """agent_types maps type name -> DESCRIPTION. Returns at most one chosen type name."""
+    async def plan(self, text: str, agent_types: dict[str, str], examples: dict[str, list[str]] | None = None) -> list[str]:
+        """agent_types maps type name -> description; examples maps type name -> sample requests (from the Agent Cards).
+        Returns at most one chosen type name."""
         raise NotImplementedError
 async def post_json(url: str, body: dict, headers: dict | None = None) -> dict:
     try:

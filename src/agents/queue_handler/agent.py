@@ -6,6 +6,7 @@ from src.store.db import connect
 
 NAME = "queue_handler"
 DESCRIPTION = "Durable queue: 'enqueue <item>' stores it, 'drain' returns and clears all items."
+EXAMPLES = ['enqueue seed item', 'queue: buy tickets', 'hold this order for later', 'drain the queue', 'dequeue everything', 'empty the queue and show me the items']  # sample requests; published in the Agent Card for routing
 QUEUE = "default"
 
 

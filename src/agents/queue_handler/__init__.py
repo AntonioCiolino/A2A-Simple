@@ -1,1 +1,1 @@
-from .agent import DESCRIPTION, NAME, run
+from .agent import DESCRIPTION, EXAMPLES, NAME, run

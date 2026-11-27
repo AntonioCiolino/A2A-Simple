@@ -1,1 +1,1 @@
-from .agent import DESCRIPTION, FLAKY_FAILURES, NAME, run
+from .agent import DESCRIPTION, EXAMPLES, FLAKY_FAILURES, NAME, run

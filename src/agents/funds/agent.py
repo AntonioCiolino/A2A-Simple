@@ -6,6 +6,7 @@ from src.store.db import connect
 
 NAME = "funds"
 DESCRIPTION = "Add or remove funds, e.g. 'add 50 to alice' or 'remove 20 from alice'."
+EXAMPLES = ['add 50 to alice', 'remove 20 from alice', "deposit 100 into bob's account", 'withdraw 30 from bob', 'top up carol with 15 dollars', "take 5 dollars out of dave's balance"]  # sample requests; published in the Agent Card for routing
 
 
 async def run(input: str) -> str:

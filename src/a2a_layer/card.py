@@ -11,6 +11,7 @@ def make_card(spec, skills, url: str) -> AgentCard:
         capabilities=AgentCapabilities(streaming=False),
         default_input_modes=["text/plain"],
         default_output_modes=["text/plain"],
-        skills=[AgentSkill(id=s.NAME, name=s.NAME, description=s.DESCRIPTION, tags=[s.NAME])
+        skills=[AgentSkill(id=s.NAME, name=s.NAME, description=s.DESCRIPTION, tags=[s.NAME],
+                            examples=list(getattr(s, "EXAMPLES", [])))
                 for s in skills],
     )

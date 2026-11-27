@@ -3,6 +3,7 @@ from src.agents import AgentError
 
 NAME = "boom"
 DESCRIPTION = "Throws an error. 'retry' fails retryably, 'flaky' fails twice then succeeds, else fatal."
+EXAMPLES = ['throw an error', 'boom', 'make it fail', 'explode on purpose', 'raise a failure', 'boom retry']  # sample requests; published in the Agent Card for routing
 FLAKY_FAILURES = 2
 _flaky_seen: dict[str, int] = {}
 

@@ -13,6 +13,7 @@ EXTERNAL_PARK_RETRY = float(os.getenv("EXTERNAL_PARK_RETRY", "5"))  # seconds be
 PLANNER = os.getenv("PLANNER", "laya")  # laya | openai | stub
 PLANNER_STUB_RULES = os.getenv("PLANNER_STUB_RULES", "{}")  # PLANNER=stub only: JSON {substring: agent type}
 LAYA_URL = os.getenv("LAYA_URL", "http://127.0.0.1:9931/v1/systemone")
+LAYA_VARIANT = os.getenv("LAYA_VARIANT", "C")  # A noul per type | B choice | C choice + examples | D C + calibrated floors
 LAYA_THRESHOLD = float(os.getenv("LAYA_THRESHOLD", "0.3"))  # best noul score below this = no agent type fits
 PLANNER_TIMEOUT = float(os.getenv("PLANNER_TIMEOUT", "10"))  # seconds per planner call
 PLANNER_PARK_RETRY = float(os.getenv("PLANNER_PARK_RETRY", "5"))  # seconds a request waits parked while the planner is unreachable

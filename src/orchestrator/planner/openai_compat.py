@@ -2,7 +2,7 @@
 from src import config
 from .base import Planner, PlannerUnavailable, post_json
 class OpenAICompatPlanner(Planner):
-    async def plan(self, text, agent_types):
+    async def plan(self, text, agent_types, examples=None):
         menu = "\n".join(f"- {n}: {d}" for n, d in agent_types.items())
         prompt = (f"Agent types:\n{menu}\n\nRequest: {text}\n\n"
                   "Answer with only the one agent type name that should handle the request, or none if no type fits.")
