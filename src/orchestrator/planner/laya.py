@@ -1,7 +1,10 @@
 """Laya /v1/systemone. `state` = user text. Variants (docs/routing-eval.md):
 A one `noul` question per type + one global threshold; B one `choice` question, criteria = descriptions;
-C = B with each type's example requests folded into the question text (in an option description Laya truncates them); D = C + a per-type confidence floor
-calibrated from the examples (leave-one-out, so an example never vouches for itself).
+C = B with each type's example requests folded into the question text; D = C + a per-type confidence floor
+calibrated from the examples (leave-one-out, so an example never vouches for itself); E = one `choice` question whose options ARE
+each type's first OPTION_EXAMPLES example requests (the description only for a type without examples); ED = E + D's floor.
+Laya reads at most 192 tokens of question + options (GGUF max_head_tokens, server-decision.cpp fill_task_laya): options are cut
+evenly to fit and the question gets what is left. At 7 types the descriptions alone fill it, so C's examples never reach the model.
 The `choice` variants add a "none" option: picking it, or a confidence under the floor, means no agent fits."""
 import asyncio
 import statistics
@@ -9,7 +12,9 @@ from src import config
 from .base import Planner, PlannerUnavailable, last_decision, post_json
 NONE = "none"
 NONE_DESC = "Anything else: greetings, chit-chat, general knowledge, or a request none of the other agents can do."
+NONE_SHORT = "anything else: greetings, chit-chat, general knowledge"  # E: same register as the example options
 MAX_TEXT = 1000  # chars of the request sent to Laya
+OPTION_EXAMPLES = 3  # E: examples per option (each option gets ~176/n_options tokens)
 class LayaPlanner(Planner):
     def __init__(self, url: str | None = None, threshold: float | None = None, variant: str | None = None, none_label: bool = True):
         self.url, self.variant, self.none_label = url or config.LAYA_URL, variant or config.LAYA_VARIANT, none_label
@@ -26,11 +31,11 @@ class LayaPlanner(Planner):
             return []
         if self.variant == "A":
             return await self._noul(text, agent_types)
-        use = (examples or {}) if self.variant in ("C", "D") else {}
+        use = (examples or {}) if self.variant != "B" else {}
         choice, conf = await self._choose(text, agent_types, use)
         if choice == NONE:
             return []
-        floor = (await self._floor(agent_types, use)).get(choice, 0.0) if self.variant == "D" else 0.0 if self.none_label else self.threshold
+        floor = (await self._floor(agent_types, use)).get(choice, 0.0) if self.variant in ("D", "ED") else 0.0 if self.none_label else self.threshold
         return [choice] if conf >= floor else []
     async def _noul(self, text, agent_types):
         qs = {n: {"type": "noul", "instructions": f"Should this agent handle the user message? Agent: {d}"} for n, d in agent_types.items()}
@@ -44,12 +49,14 @@ class LayaPlanner(Planner):
         last_decision.set({"variant": "A", "scores": scores, "threshold": self.threshold})
         return [best] if scores[best] >= self.threshold else []
     async def _choose(self, text, agent_types, examples):
-        criteria = {n: d for n, d in agent_types.items() if n != NONE}  # long option text gets truncated by Laya: examples go in the question
+        criteria = {n: d for n, d in agent_types.items() if n != NONE}
         ask = "Which agent should handle this user message?"
-        if any(examples.get(n) for n in criteria):
+        if self.variant.startswith("E"):
+            criteria = {n: "; ".join(examples.get(n, [])[:OPTION_EXAMPLES]) or d for n, d in criteria.items()}
+        elif any(examples.get(n) for n in criteria):
             ask += " Sample requests per agent: " + " | ".join(f"{n}: " + "; ".join(examples[n]) for n in criteria if examples.get(n))
         if self.none_label:
-            criteria[NONE] = NONE_DESC
+            criteria[NONE] = NONE_SHORT if self.variant.startswith("E") else NONE_DESC
         if len(criteria) < 2:  # Laya needs 2+ options
             criteria.setdefault(NONE, NONE_DESC)
         q = {"route": {"type": "choice", "instructions": ask, "criteria": criteria}}

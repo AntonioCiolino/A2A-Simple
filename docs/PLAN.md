@@ -109,4 +109,5 @@ Note: the UI items (graph, sub-graph, DOWN/badge/dots) are covered by the topolo
 - [x] Registration through the Agent Card: `EXAMPLES` per agent type, published in each skill's `examples`; the planner builds its question from the live cards (built-in plus registered external agents), so a new agent type is routable with no planner change.
 - [x] Laya has no training or examples input (checked server code and README); examples travel as text in the question. No variant E.
 - [x] Negative tests: no examples, malformed examples, zero agents, unknown label, duplicate labels, very long and empty utterance. PlannerUnavailable still parks.
-- Known gap: "add 10 to alice" still gets no route (see eval doc).
+- Known gap: with the default ED, "add 10 to alice" still gets no route (Laya picks `funds` at 0.46, under the funds floor 0.67); variant E routes it (see eval doc).
+- [x] Review round 2: at 7 agent types variant C's examples never reach Laya (192-token question+options budget, `max_head_tokens` in the GGUF), so C fell to 46%. New variants E (examples as the options) and ED (E + floors). Default ED: 44/56 (79%) held-out, 15/15 second set, 14/14 + 5/5 negatives, 8/11 near-miss, ~56 ms. A down external agent keeps its last good card skills (or its registered skill names), so its messages park instead of `no_route`.

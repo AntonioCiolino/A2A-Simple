@@ -31,7 +31,7 @@ PLANNER = os.getenv("PLANNER", "laya")  # laya | openai | cascade (Laya, OpenAI 
 CASCADE_FLOOR = float(os.getenv("CASCADE_FLOOR", "0.8"))  # cascade: Laya's answer stands only at this confidence or above
 PLANNER_STUB_RULES = os.getenv("PLANNER_STUB_RULES", "{}")  # PLANNER=stub only: JSON {substring: agent type}
 LAYA_URL = os.getenv("LAYA_URL", "http://127.0.0.1:9931/v1/systemone")
-LAYA_VARIANT = os.getenv("LAYA_VARIANT", "C")  # A noul per type | B choice | C choice + examples | D C + calibrated floors
+LAYA_VARIANT = os.getenv("LAYA_VARIANT", "ED")  # A noul per type | B choice | C choice + examples in question | D C + floors | E examples as options | ED E + floors
 LAYA_THRESHOLD = float(os.getenv("LAYA_THRESHOLD", "0.3"))  # best noul score below this = no agent type fits
 PLANNER_TIMEOUT = float(os.getenv("PLANNER_TIMEOUT", "10"))  # seconds per planner call
 PLANNER_PARK_RETRY = float(os.getenv("PLANNER_PARK_RETRY", "5"))  # seconds a request waits parked while the planner is unreachable

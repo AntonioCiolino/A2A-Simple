@@ -6,7 +6,7 @@ Answers one question for the router: which agent type should handle this request
 |---|---|
 | `base.py` | `Planner` interface, `PlannerUnavailable`, `post_json` (shared HTTP POST with `PLANNER_TIMEOUT`), `last_decision` (what the planner saw, for traces). |
 | `cards.py` | `catalog(conn)`: agent types, descriptions and examples from the built-in Agent Cards plus the live card of every registered external agent. |
-| `laya.py` | `LayaPlanner`: the local Laya classifier (`/v1/systemone`), variants A-D. |
+| `laya.py` | `LayaPlanner`: the local Laya classifier (`/v1/systemone`), variants A-E, ED. |
 | `openai_compat.py` | `OpenAICompatPlanner`: any OpenAI-compatible `/chat/completions` (OpenAI, Ollama). |
 | `cascade.py` | `CascadePlanner`: Laya first, OpenAI when Laya is unsure or says none. |
 | `stub.py` | `StubPlanner`: substring rules, tests only. |

@@ -1,54 +1,85 @@
 # Routing eval (Phase 11)
-
 Goal: route more requests correctly with the Laya planner, measured on a labelled set, then pick the default by that measurement.
 
+## Headline
+- Default is **ED**: one `choice` question whose options are each agent type's example requests, a `none` option, and per-type confidence floors. Held-out 44/56 (79%), second set 15/15, every plain negative rejected (14/14 and 5/5), near-miss 8/11, 56 ms median.
+- **The motivating request "add 10 to alice" is still `no_route` under the default ED.** Laya picks `funds`, but at 0.46, under the funds floor of 0.67. Variant E (ED without the floors) routes it, and E routes all 7 live requests correctly. E lets 2 of 14 plain negatives and 1 of 5 second-set negatives through. Switching is one env var: `LAYA_VARIANT=E`.
+- Variant C, the default after round 1, fell from 88% to 46% once the catalog grew from 5 to 7 agent types. The cause is a hard Laya input limit (next section). The round-1 numbers do not hold for the current catalog and are not repeated here.
+
+## Laya's input limit
+Laya reads at most **192 tokens of question plus options**. The limit is `modern-bert.decision.max_head_tokens = 192` in `models/Laya-Q8_0.gguf`, and `fill_task_laya` in `llama.cpp/tools/server/server-decision.cpp` applies it. Each option is cut to 49 tokens. If all options together still exceed 176 tokens, they are cut evenly to 176 / n_options each. The question gets whatever is left, and at least 8 tokens. The user text (`state`) is not under this limit. Nothing reports the cut; there is no error.
+Measured with the server's `/tokenize` on the current catalog: the 8 options (7 descriptions + `none`) take 193 tokens, so the question keeps 8 tokens. C's examples in the question (299 tokens) never reach the model, so C equals B. With 5 types in round 1 the question kept about 50 tokens, which is why C helped then.
+E puts the examples where the budget is shared fairly: each option is that type's first 3 examples (about 20 tokens). As the catalog grows, each option gets 176 / n_options tokens; at 12 types that is about 2 examples per type. Past roughly 40 types an option is 4 tokens and routing by example stops working. That is the scaling limit of single-question Laya routing.
+
 ## Set
-`tests/routing_eval/data.py`: 40 held-out utterances (8 per agent type; no exact string match with the agents' `EXAMPLES`, which `tests/test_routing_eval.py` enforces. Several are close paraphrases of an example, e.g. "route a call to sales" vs "route call to sales", "dequeue all items" vs "dequeue everything", so accuracy is higher than for entirely new phrasing), 14 plain negatives that must route to nothing (greetings, off-topic, "paint the moon") and 11 near-miss negatives ("what is the price of gold", "buy me a loaf of bread", "call my mother"). Each agent type has 6 examples (`EXAMPLES` in its package) that the planner sees.
+`tests/routing_eval/data.py`: 56 held-out utterances (8 per agent type, 7 types), 14 plain negatives that must route to nothing ("paint the moon", greetings, off-topic), and 11 near-miss negatives that may go to the closest agent or nowhere ("what is the price of gold", "buy me a loaf of bread", "call my mother"). `FRESH` is a second set: 15 utterances (3 for each of the 5 original types) and 5 negatives.
+The held-out set shares no exact string with any `EXAMPLES` (`tests/test_routing_eval.py` checks this). Several items are close paraphrases of an example ("route a call to sales" vs "route call to sales"), and the set was looked at while choosing prompts and variants. **Held-out accuracy is therefore an upper estimate.** The second set (n=15) is the check, and it is small: one miss is 7 points.
+The catalog is the 7 agent types in the working tree at the time of the run (`email_router` and `notifier` included; `funds` has 8 examples). Run with `uv run python -m tests.routing_eval.run [A B C C-thr D E ED]`, add `--fresh` for the second set, and `--pad N` to add N synthetic agent types. The harness needs no network; the variants need Laya on :9931.
 
-Raw runner output (the table and every miss) is not committed: rerun `uv run python -m tests.routing_eval.run ...` to see it, and add `--fresh` for the second set.
-Run (needs Laya on :9931; the data and harness need no network): `uv run python -m tests.routing_eval.run [A B C C-thr D]`.
+## Result: held-out set (live Laya Q8_0, llama-server :9931, 7 types, single hop)
+Raw runner output, one run per variant:
 
-## Result (live Laya Q8_0, llama-server :9931, 5 agent types, single hop)
-| variant | what it asks | held-out accuracy | negatives rejected | near-miss rejected | median latency |
+| variant | what it asks | held-out accuracy | negatives rejected | near-miss ok | median latency |
 |---|---|---|---|---|---|
-| A (old) | one `noul` question per type, global threshold 0.3 | 22/40 (55%) | 14/14 | 11/11 | 106 ms |
-| B | one `choice` question, option = type description, plus a `none` option | 31/40 (78%) | 14/14 | 9/11 | 55 ms |
-| **C (default)** | B, plus every type's example requests in the question text | **35/40 (88%)** | 14/14 | 9/11 | 61 ms |
-| C-thr | C without `none`; reject when `confidence` < 0.5 | 24/40 (60%) | 8/14 | 8/11 | 61 ms |
-| D | C, plus a per-type confidence floor calibrated from the examples | 33/40 (82%) | 14/14 | 10/11 | 62 ms |
+| A | one `noul` question per type, global threshold 0.3 | 31/56 (55%) | 12/14 (86%) | 7/11 (64%) | 135 ms |
+| B | one `choice` question, options = descriptions, plus `none` | 24/56 (43%) | 14/14 (100%) | 6/11 (55%) | 66 ms |
+| C | B, plus every type's examples in the question text | 26/56 (46%) | 14/14 (100%) | 6/11 (55%) | 67 ms |
+| C-thr | C without `none`; reject when confidence < 0.5 | 39/56 (70%) | 9/14 (64%) | 6/11 (55%) | 67 ms |
+| D | C, plus per-type floors calibrated from the examples | 26/56 (46%) | 14/14 (100%) | 6/11 (55%) | 62 ms |
+| E | one `choice` question, options = each type's first 3 examples, plus `none` | 46/56 (82%) | 12/14 (86%) | 9/11 (82%) | 57 ms |
+| **ED (default)** | E, plus D's per-type floors | **44/56 (79%)** | **14/14 (100%)** | 8/11 (73%) | 56 ms |
 
-The table below is the first run; a re-run for the review (raw output not committed). They differ only in C-thr negatives (8/14 then, 6/14 on the re-run); every other cell is identical. Single run per variant on one machine; Laya is deterministic for identical input, but the set is small (a miss is 2.5 points). **Caveat: 88% is an upper estimate.** Prompt wording, the `funds` description and the choice of variant were all looked at against this same 40-item set (probes below). The second set is the check on that.
+## Result: second set (`--fresh`, run once after E and ED were written)
 
-A looks perfect on rejection only because it rejects almost everything it is unsure of.
-
-### Second set (untouched, run once)
-15 new requests (3 per type) and 5 new negatives, written after the prompts were frozen (`FRESH` in `tests/routing_eval/data.py`, run with `--fresh`). Output: `docs/routing-eval-fresh-output.txt`.
 | variant | accuracy | negatives rejected | median latency |
 |---|---|---|---|
-| B | 12/15 (80%) | 4/5 | 56 ms |
-| C (default) | 13/15 (87%) | 4/5 | 62 ms |
-| D | 13/15 (87%) | 5/5 | 62 ms |
-C holds up (87%). C and D tie on accuracy here and D rejects one more negative ("price of a plane ticket to Paris" is accepted by B and C, as "price of gold" was before). Over both sets C is 48/55 and D is 46/55; the gap is two utterances, which is not a real difference. C stays the default by the pre-set rule (best held-out accuracy); D is one env var away.
+| B | 9/15 (60%) | 5/5 | 63 ms |
+| C | 9/15 (60%) | 5/5 | 63 ms |
+| D | 9/15 (60%) | 5/5 | 62 ms |
+| E | 15/15 (100%) | 4/5 | 57 ms |
+| ED | 15/15 (100%) | 5/5 | 56 ms |
 
-**What the gain comes from.** Going from A (55%) to B (78%) is the switch to a single `choice` question, with no examples at all. Examples add the step from B to C (78% to 88% on the held-out set, 80% to 87% on the second), which is 4 utterances and 1. Do not present the whole 55% to 88% as an effect of examples.
+## Larger catalog (`--pad`)
+Synthetic types (weather, calendar, music, translate, timer; 8 examples each) added to the 7 real ones:
 
-**Negatives.** C rejects 14/14 plain negatives and 9/11 near-miss negatives ("price of gold" and "price of bitcoin" are routed to `grocery_price`), and 4/5 on the second set.
+| variant | +3 types (10) | +5 types (12) |
+|---|---|---|
+| C | 48/56, negatives 6/14, near-miss 3/11 | 45/56, negatives 4/14, near-miss 1/11 |
+| E | 45/56, negatives 10/14, near-miss 6/11 | 46/56, negatives 6/14, near-miss 6/11 |
+| ED | 44/56, negatives 10/14, near-miss 7/11 | 46/56, negatives 8/14, near-miss 6/11 |
 
-Findings
-- **Default is C.** Highest held-out accuracy with every negative rejected. D buys one more near-miss rejection for two lost hits, so it stays selectable (`LAYA_VARIANT=D`) but is not the default. D's floors are computed on first use (leave-one-out over the examples, 0.8 x lower quartile of the confidence of correct picks); that is one batch of ~30 calls, not counted in the latency.
-- **Reject mechanism (open point 2): an explicit `none` option beats a confidence threshold.** C-thr passes only 8/14 negatives and loses accuracy; with `none`, Laya itself says "no agent fits". D shows a confidence floor on top of `none` helps a little on near-misses.
-- **Where the examples go matters.** Examples appended to the option descriptions made it worse (52% held-out): Laya truncates long option text to its training token budget (llama.cpp server README). The same examples in the `instructions` text gave 88%. Examples in `state` broke rejection (7/25).
-- The `none` wording is fragile. A shorter "No agent fits..." made accuracy fall to 57%; a rewritten `funds` description fell to 75%. The probes (52%, 7/25, 57%, 75% here and above) were one-off runs from tuning, not saved and not reproducible from the repo; the variants in the table are the reproducible ones. Both wording probes were reverted. Treat prompt wording as part of the model contract and re-run the eval after any change.
-- **Known miss: "add 10 to alice"** (the original live failure) still returns no route: Laya gives `none` 0.61 vs `funds` 0.20. "what is the price of bread" and "put 5 dollars into alice's account" now route. Adding a near-duplicate example ("add 20 to bob") did not change this and was removed rather than tuned onto the test.
-- Misses of C: add 10 to alice, subtract 12 from carol, deduct 3 from bob (all `funds`), park this task for later, hold: renew passport (`queue_handler`); near-miss accepted: price of gold, price of bitcoin (routed to `grocery_price`).
+Accuracy on the real types holds at 79-82% for E and ED. The rejection columns are not comparable to the main table: some plain negatives ("what is the weather today", "translate good night into French", "is it going to snow tomorrow") become valid requests for the padded types. Run once each; misses not inspected one by one.
+
+## Findings
+- **Default ED** follows the rule set before the run: best held-out accuracy among variants that reject the negatives. E is 2 utterances more accurate (46 vs 44) but routes 2 plain negatives ("what is the weather today" to `notifier`, "what is 15 times 12" to `boom`). The gap between E and ED is small, and either is defensible.
+- **What the gain comes from.** At 7 types, A to B is a loss (55% to 43%). Examples in the question (C) add nothing because they are cut. Examples as the options (E) take accuracy from 43% to 82%. With this catalog, the examples are where the gain comes from, but only when they sit in the options.
+- **Reject mechanism (open point 2): an explicit `none` option.** C-thr (no `none`, reject under 0.5) rejects 9/14 negatives. With `none`, B to ED reject 14/14. The floors on top of `none` (ED) remove E's two false accepts and cost two hits.
+- **Examples in `state` break rejection.** A probe with the examples after the user text in `state` got 16/56 held-out and 0/14 negatives; before the user text, 32/56 and 3/14. These probes ran from a throwaway script and are not reproducible from the repo.
+- **Misses of ED (held-out):** how much for a kilo of cheese, add 10 to alice, subtract 12 from carol, connect this caller with billing (went to `email_router`), park this task for later, hold: renew passport, forward this mail to legal, who handles an email about a broken login, and 4 of 8 `notifier` phrasings. Near-miss: buy me a loaf of bread, call my mother, how do I open a bank account (no route where the closest agent was expected).
+- **D's floors** are 0.8 x the lower quartile of the confidence Laya gives each type's own examples, each with that example left out. They are computed once per catalog (one batch of ~50 calls) and not counted in the latency. On this catalog: funds 0.67, grocery_price 0.77, boom 0.74, notifier 0.43, route_call 0.39, email_router and queue_handler 0.0.
+
+## Live run of the original 7 requests
+`UI_PORT=8011 RR_SECTION=c scripts/real_run_phases_7_10.sh` (core on a fresh DB, `PLANNER=laya`, external `funds` agent up), run once with each variant:
+
+| request | ED (default) | E |
+|---|---|---|
+| price of milk | milk costs $1.20 | milk costs $1.20 |
+| how much does a litre of milk cost | milk costs $1.20 | milk costs $1.20 |
+| what is the price of bread | bread costs $2.50 | bread costs $2.50 |
+| add 10 to alice | **dead: no_route** | alice balance is 10.00 |
+| put 5 dollars into alice's account | alice balance is 5.00 | alice balance is 15.00 |
+| route call to sales | call routed to sales | call routed to sales |
+| paint the moon | dead: no_route (correct) | dead: no_route (correct) |
+
+ED: 6/7. E: 7/7. Before Phase 11: 4/7.
 
 ## Does Laya support training or an examples input? (open point 1)
-No. Checked `/Volumes/FastDisk/AI/laya/llama.cpp/tools/server` (`README.md` section "POST /v1/systemone", `server-decision.cpp`) and the logs. The request takes `state`, optional `files`/`images`, and per question `type`, `instructions` and `criteria`; the answer is read from the model's output probabilities (`output_tokens` is always 0). There is no training, tuning, few-shot or examples field, and no endpoint that changes the model. The only adapter mechanism is the generic llama.cpp `--lora` loading at server start, which is not a Laya feature and needs a trained adapter. So "shots" can only travel as text inside `state`, `instructions` or `criteria`; the eval above says `instructions` is the place. Variant E was therefore not built.
+No. Checked `/Volumes/FastDisk/AI/laya/llama.cpp/tools/server` (`README.md` section "POST /v1/systemone", `server-decision.cpp`) and the logs. A request takes `state`, optional `files`/`images`, and per question `type`, `instructions` and `criteria`. The answer is read from the model's output probabilities. There is no training, tuning, few-shot or examples field, and no endpoint that changes the model. The only adapter mechanism is the generic llama.cpp `--lora` flag at server start, which needs a trained adapter and is not a Laya feature. So examples can only travel as text in `state`, `instructions` or `criteria`. Only `criteria` (the options) works at 7 types. The variant named E here is "examples as options", not training.
 
 ## How examples reach the planner (registration through the Agent Card)
 1. Each agent type lists `EXAMPLES` in its package (`src/agents/<type>/agent.py`, 5 to 8 strings; optional).
-2. `src/a2a_layer/card.py` publishes them in each skill's `examples` (the A2A `AgentSkill` field; `tags` keeps the type name).
-3. `src/orchestrator/planner/cards.py` `catalog(conn)` builds the question input per request from those cards: the built-in types' cards, plus the live card (`/.well-known/agent-card.json`, cached 30 s, 1 s timeout) of every registered external agent. An external agent with a new skill id is therefore routable with no planner change. A skill id `none` is dropped (it is the reject option). Duplicate skill ids merge (first description, union of examples, max 8, each max 200 chars); malformed examples are dropped; an unreachable card contributes nothing (the router still finds the agent by its stored skills).
-4. `LayaPlanner.plan(text, types, examples)` sends one `choice` question. `PlannerUnavailable` (Laya down, timeout, garbage, an unknown label) still parks the request; empty text or zero agents return no route without calling Laya; text is cut at 1000 chars.
-
-Not covered: the factory's own `create_agent` path (used only when no skills are passed) still calls `agent_types()` without examples; multi-step ordering stays deferred.
+2. `src/a2a_layer/card.py` publishes them in each skill's `examples` (the A2A `AgentSkill` field; `tags` carries the type name).
+3. `src/orchestrator/planner/cards.py` `catalog(conn)` builds the question input per request: the built-in types' cards, plus the live card (`/.well-known/agent-card.json`, cached 30 s, 1 s timeout) of each registered external agent. An external agent with a new skill id is routable with no planner change. A skill id `none` is dropped (it is the reject option). Duplicate skill ids merge (first description, union of examples, max 8, each max 200 characters). Malformed examples are dropped.
+4. When an external card cannot be fetched, the last good skills stay. If the card was never fetched, the skill names the agent registered with are used (no examples). Either way a down agent's type stays in the question, the router picks it, and the message parks until the agent is back.
+5. `LayaPlanner.plan(text, types, examples)` sends one `choice` question. `PlannerUnavailable` (Laya down, timeout, garbage, unknown label) still parks the request. Empty text or zero agents return no route without calling Laya. Text is cut at 1000 characters.
+Not covered: multi-step ordering stays deferred.

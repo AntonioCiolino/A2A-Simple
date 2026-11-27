@@ -10,7 +10,7 @@
 ## Catalog (`cards.py`)
 
 - Built-in types: their cards are built locally from the agent modules (`make_card`), so no network call.
-- External agents: the card at each registered URL, cached for 30 s; an unreachable card is cached as empty for 30 s, 1 s fetch timeout.
+- External agents: the card at each registered URL, cached for 30 s; 1 s fetch timeout. An unreachable card keeps the last good skills; if it was never fetched, the skill names the agent registered with are used, so a down agent stays routable and its messages park.
 - Examples are cleaned: non-strings and empties dropped, each cut to 200 characters, at most 8 per type. A type named `none` is ignored, since `none` is the reject option.
 - Duplicate type ids merge: first description wins, examples are unioned.
 
@@ -19,8 +19,10 @@
 Laya is a local small model that answers structured questions. Variants (`LAYA_VARIANT`):
 - **A**: one yes/no (`noul`) question per type; best score must reach `LAYA_THRESHOLD`.
 - **B**: one `choice` question over the types plus `none`, with descriptions as criteria.
-- **C** (default): B with each type's examples folded into the question.
+- **C**: B with each type's examples folded into the question. Laya reads at most 192 tokens of question + options; at 7 types the options fill it and the examples are cut off.
 - **D**: C plus a per-type confidence floor calibrated from the examples (leave-one-out).
+- **E**: one `choice` question whose options are each type's first 3 examples (description if it has none), plus `none`.
+- **ED** (default): E plus D's floors.
 
 ## OpenAICompatPlanner
 

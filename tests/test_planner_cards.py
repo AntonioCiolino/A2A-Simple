@@ -1,4 +1,4 @@
-"""Phase 11: choice variants (B/C/D), Agent Cards as the source of examples, and the routing negatives."""
+"""Phase 11: choice variants (B/C/D/E/ED), Agent Cards as the source of examples, and the routing negatives."""
 import json
 import pytest
 from types import SimpleNamespace
@@ -35,6 +35,19 @@ async def test_variant_b_leaves_examples_out():
     assert "price of milk" not in seen[0][1]["questions"]["route"]["instructions"]
 
 
+async def test_variant_e_options_are_the_examples_and_description_without_them():
+    seen = []
+    server, url = await fake_laya(choice("route_call"), seen)
+    assert await LayaPlanner(url, variant="E").plan("call sales", TYPES, {"route_call": ["a", "b", "c", "d"]}) == ["route_call"]
+    server.close()
+    crit = seen[0][1]["questions"]["route"]["criteria"]
+    assert crit["route_call"] == "a; b; c" and crit["grocery_price"] == TYPES["grocery_price"] and "none" in crit
+async def test_variant_ed_floor_rejects_low_confidence():
+    server, url = await fake_laya(choice("grocery_price", 0.05))
+    p = LayaPlanner(url, variant="ED")
+    p._floors[(tuple(TYPES.items()), tuple((k, tuple(v)) for k, v in sorted(EX.items())))] = {"grocery_price": 0.4}
+    assert await p.plan("x", TYPES, EX) == []
+    server.close()
 async def test_none_label_means_no_route():
     server, url = await fake_laya(choice("none"))
     assert await LayaPlanner(url, variant="C").plan("paint the moon", TYPES, EX) == []
@@ -106,6 +119,7 @@ async def test_external_card_adds_a_new_type_and_duplicates_merge(conn, monkeypa
     async def fake(url):
         return skills
     monkeypatch.setattr(catalog_mod, "_skills", fake)
+    monkeypatch.setattr(catalog_mod, "MAX_EXAMPLES", 50)  # room for the union whatever the size of funds.EXAMPLES
     types, ex = await catalog(conn)
     assert types["weather"] == "Weather forecasts" and ex["weather"] == ["will it rain"]
     assert types["funds"] != "dup, ignored"
@@ -119,11 +133,20 @@ async def test_skill_id_none_is_dropped_because_it_is_the_reject_option(conn, mo
     monkeypatch.setattr(catalog_mod, "_skills", fake)
     types, _ = await catalog(conn)
     assert "none" not in {t.lower() for t in types}
-async def test_unreachable_external_card_is_ignored(conn):
+async def test_down_external_agent_with_a_novel_type_stays_routable(conn):
     catalog_mod._cards.clear()
     db.put_agent(conn, "ext-2", {"name": "ext", "goal_prompt": "", "skills": ["weather"]}, None, "down", "external", "http://127.0.0.1:9")
     types, _ = await catalog(conn)
-    assert "weather" not in types and "funds" in types
+    assert "weather" in types and "funds" in types  # card never reachable: registry skill names, so the message parks
+async def test_card_failure_keeps_last_good_skills(conn, monkeypatch):
+    catalog_mod._cards.clear()
+    url = "http://127.0.0.1:9"
+    catalog_mod._cards[url] = (0.0, [{"id": "weather", "description": "forecasts", "examples": ["rain today?"]}])  # expired entry
+    db.put_agent(conn, "ext-3", {"name": "ext", "goal_prompt": "", "skills": ["weather"]}, None, "down", "external", url)
+    types, examples = await catalog(conn)
+    assert types["weather"] == "forecasts" and examples["weather"] == ["rain today?"]
+    types, examples = await catalog(conn)  # failure was cached as a fresh entry, still the good skills
+    assert examples["weather"] == ["rain today?"]
 
 
 def test_card_skill_carries_examples_and_none_is_fine():
