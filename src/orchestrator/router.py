@@ -9,9 +9,10 @@ from src.store import db
 from . import graph as g
 from .planner import PlannerUnavailable, agent_types, make_planner
 def find_agent(conn, wanted: list[str]) -> str | None:
-    """Id of the first live agent that serves one of the wanted agent types (None if none)."""
+    """Id of the first live agent that serves one of the wanted agent types (None if none).
+    A down external agent still matches: delivery parks its messages until it is back."""
     for row in db.list_agents(conn):
-        if row["status"] != "down" and set(wanted) & set(json.loads(row["spec_json"]).get("skills", [])):
+        if (row["status"] != "down" or row["kind"] == "external") and set(wanted) & set(json.loads(row["spec_json"]).get("skills", [])):
             return row["id"]
     return None
 class Router:
