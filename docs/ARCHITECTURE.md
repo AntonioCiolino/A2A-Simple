@@ -1,0 +1,98 @@
+# Architecture
+
+Goal: a small A2A system a person can explain on one slide. Each requirement maps to one directory.
+
+## Requirement map
+
+| # | Requirement | Directory | Responsibility |
+|---|-------------|-----------|----------------|
+| 1 | Top-level UI | `src/ui/` | Browser page plus a thin HTTP/SSE API. Sends user messages in, streams every event out. No business logic. |
+| 2 | A2A protocol and messaging | `src/a2a_layer/` | The only code that touches `a2a-sdk`. Builds agent servers and cards, and sends messages to agents. |
+| 3 | Orchestrator | `src/orchestrator/` | Subscribes to user requests on the bus, picks an agent, publishes a work message for it, tracks the result. |
+| 3b | Message bus | `src/bus/` | Durable publish/subscribe between our own components (UI, orchestrator, factory, delivery workers). Owns ack, retry, dead-letter. |
+| 4 | Task factory | `src/factory/` | Creates agents from a spec (name, goal prompt, skills). Starts and stops them. |
+| 4 | Mock skills | `src/skills/` | One small file per mock capability. Plug-in registry. |
+| 5 | Sad path and persistence | `src/store/` | SQLite: agents, bus log, events. Survives reboot. |
+
+```
+src/
+  main.py            # boots store, factory, orchestrator, UI
+  config.py          # ports, db path, retry limits
+  ui/                # (1) app.py, static/index.html
+  a2a_layer/         # (2) server.py, client.py, card.py
+  bus/               # (3b) bus.py (interface), sqlite_bus.py (default), redis_bus.py (swap-in), topics.py
+  orchestrator/      # (3) router.py, delivery.py
+  factory/           # (4) factory.py, spec.py
+  skills/            # (4) grocery_price.py, route_call.py, funds.py, boom.py, queue_handler.py
+  store/             # (5) db.py, schema.sql
+tests/               # one test file per directory above
+docs/                # this file, PLAN.md
+```
+
+## Runtime picture
+
+```
+ Browser UI ──HTTP──► ui.app ──publish──► [ BUS ] topic request.new
+                                             │ subscribe
+                                  orchestrator.router ──publish──► [ BUS ] work.<agent>  (or factory.create)
+                                                                      │ subscribe
+                                  orchestrator.delivery ──A2A──► Agent (A2A server, runs skill)
+                                             │                         │
+                                             └──publish result.<id>◄───┘
+ factory ◄── subscribes factory.create, spawns Agent from AgentSpec, publishes agent.up
+ ui.app  ◄── subscribes result.* and event.*  ──SSE──► Browser
+```
+
+Two layers, kept separate on purpose:
+- **Bus** carries messages *between our components*. It is internal, durable, and swappable.
+- **A2A** carries messages *to and from agents*. It is the open protocol and stays the only way an agent is spoken to.
+
+Every message that passes through the bus is also visible as an event. The UI reads those through SSE, so the crowd sees the same messages the system sees.
+
+## Message bus (`src/bus/`)
+
+Interface, about five methods: `publish(topic, payload, key=None)`, `subscribe(topic_pattern, handler, group)`, `ack(msg_id)`, `nack(msg_id, error, retryable)`, `replay_dead(msg_id)`.
+
+- **Implementation:** SQLite table `bus_messages` plus an in-process `asyncio` wakeup so delivery is immediate, with a slow poll as a safety net. About 100 lines.
+- **Semantics:** at-least-once. A message is stored before `publish` returns. A subscriber must `ack`. An unacked message is redelivered after a visibility timeout.
+- **Topics:** `request.new`, `work.<agent_id>`, `result.<task_id>`, `factory.create`, `agent.up`, `agent.down`, `event.*`. Wildcard `*` on the last segment.
+- **Two backends behind one interface, chosen by `BUS_BACKEND=sqlite|redis`:**
+  - `sqlite_bus.py` (default): easiest to debug. You can open the file and read every message, state and error with plain SQL. No extra process.
+  - `redis_bus.py` (swap-in): Redis Streams. `publish` = `XADD`, consumer groups = `XREADGROUP`, ack = `XACK`, redelivery of unacked = `XAUTOCLAIM`. Attempt counts and the dead-letter stream (`dead.<topic>`) are written by our code, since Redis has none built in.
+- **Redis persistence is required, not optional.** The compose file starts Redis with `--appendonly yes --appendfsync always`, so an acknowledged publish survives a crash. Trade-off to discuss in the demo: `always` is slower than the default `everysec`, which can lose about a second of messages.
+- **Same tests, both backends.** One bus test suite is parametrized over both. The reboot test runs against each. This is what makes "swap the bus" a live demo step instead of a claim.
+- **Swapping the bus does not touch callers.** Orchestrator, factory, delivery and UI only import the interface.
+
+## Key decisions
+
+1. **Protocol: official `a2a-sdk` (Python).** Each agent is a real A2A server with an Agent Card at `/.well-known/agent-card.json`. The orchestrator is a real A2A client. We write no protocol code ourselves.
+2. **Agents run in one process, one port each.** The factory starts each agent as an `asyncio` uvicorn server on its own port. This is real HTTP A2A traffic but trivial to run on a laptop. A subprocess mode is a later option and does not change the interfaces.
+3. **Agent behavior = `AgentSpec`.** `AgentSpec(name, goal_prompt, skills[])`. For now `skills` are chosen by the factory from the goal prompt with a keyword match against the skill registry (mock "intelligence"). The seam for a real LLM is one function, `factory.spec.plan_skills(goal_prompt)`.
+4. **Skills are plain async functions** `run(input: str) -> str` plus a name and description. Adding a mock is one new file.
+5. **LangGraph is not in the core.** The code must stay small. It can wrap one agent's skill later without changing anything else.
+6. **SQLite for all durable state** via the stdlib `sqlite3`. The default bus is a SQLite-backed module; Redis Streams is the optional second backend. No ORM.
+
+## Sad path and persistence (requirement 5)
+
+Rule: the bus writes a message to SQLite **before** `publish` returns, and it is only marked `done` after the subscriber acks.
+
+Message states: `pending → in_flight → done | dead`. A failed attempt goes back to `pending` with `attempts + 1` and a `not_before` time.
+
+| Failure | Behavior |
+|---------|----------|
+| Agent returns an error (the "throw an error" skill) | Task result is `failed` with the reason. Retried up to `MAX_RETRIES` with backoff only if the error is marked retryable. Otherwise goes to `dead`. |
+| Agent unreachable or times out | Retry with exponential backoff. Factory health check respawns the agent. After `MAX_RETRIES` the message becomes `dead` (dead-letter), visible in the UI with a "replay" button. |
+| No agent matches the request | Orchestrator asks the factory to create one. If it cannot, message is `dead` with reason `no_route`. |
+| Duplicate delivery after retry | Message has a stable `message_id`. Agents and the store treat a repeated id as idempotent: the stored result is returned. Delivery is at-least-once, effects are applied once. |
+| Process killed or machine reboots | On boot: factory re-creates every agent in the `agents` table, then the bus resets `in_flight` to `pending` and subscribers resume. Nothing is lost. |
+| Queue handler skill | Mock skill that holds items in a durable queue table and drains them on request. It demonstrates the same guarantees at the skill level. |
+
+Tables: `agents(id, spec_json, port, status)`, `bus_messages(id, topic, key, payload, state, attempts, not_before, last_error, created_at, updated_at)`, `events(id, ts, kind, ref_id, body)`, `queue_items(id, queue, payload, state)`.
+
+## Out of scope for the first version
+
+Auth, an external broker as the default (Redis is an optional backend; NATS/Kafka are not planned), real LLM calls, multi-process agents, multi-node deployment, real grocery/telephony/payment integrations, UI styling. The UI is a plain page with a message box, an agent list, a live event log and a dead-letter list.
+
+## Size budget
+
+Target about 800 lines of Python in `src/` and one HTML file. A file over about 120 lines is a signal to split or simplify.
