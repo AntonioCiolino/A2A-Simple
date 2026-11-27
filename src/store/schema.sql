@@ -1,5 +1,7 @@
 CREATE TABLE IF NOT EXISTS agents (
-  id TEXT PRIMARY KEY, spec_json TEXT NOT NULL, port INTEGER, status TEXT NOT NULL DEFAULT 'down');
+  id TEXT PRIMARY KEY, spec_json TEXT NOT NULL, port INTEGER, status TEXT NOT NULL DEFAULT 'down',
+  kind TEXT NOT NULL DEFAULT 'managed',  -- managed | external
+  url TEXT);
 CREATE TABLE IF NOT EXISTS bus_messages (
   id TEXT PRIMARY KEY, topic TEXT NOT NULL, key TEXT, payload TEXT NOT NULL,
   state TEXT NOT NULL DEFAULT 'pending',  -- pending | in_flight | done | dead

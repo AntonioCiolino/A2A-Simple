@@ -4,7 +4,7 @@ services:
     # appendfsync always: an acknowledged publish survives a crash (slower than the default everysec)
     command: ["redis-server", "--appendonly", "yes", "--appendfsync", "always"]
     ports:
-      - "6379:6379"
+      - "${REDIS_PORT:-6379}:6379"  # busy? REDIS_PORT=6380 docker compose up -d, then REDIS_URL=redis://localhost:6380
     volumes:
       - redis-data:/data
 volumes:

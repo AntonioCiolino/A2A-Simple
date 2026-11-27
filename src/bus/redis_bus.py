@@ -38,7 +38,7 @@ class RedisBus(Bus):
 
     async def publish(self, topic, payload, key=None) -> str:
         msg_id = uuid.uuid4().hex
-        fields = {"id": msg_id, "key": key or "", "payload": json.dumps(payload), "attempts": 0}
+        fields = {"id": msg_id, "key": key or "", "payload": json.dumps(payload), "attempts": 0, "ts": time.time()}
         await self.r.xadd(topic, fields)  # with appendfsync always this is on disk before we return
         db.add_event(self.conn, "publish", msg_id, {"topic": topic, "payload": payload})
         return msg_id
@@ -66,6 +66,20 @@ class RedisBus(Bus):
         pipe = self.r.pipeline(transaction=True)  # leave the stream and enter the delay set atomically
         pipe.xack(stream, group, eid).xdel(stream, eid).zadd(DELAYED, {json.dumps([stream, retry]): due})
         await pipe.execute()
+
+    async def park(self, msg_id, not_before, reason="") -> None:
+        info = self.inflight.pop(msg_id, None)
+        if not info:
+            return
+        stream, group, eid, f = info
+        pipe = self.r.pipeline(transaction=True)  # same as a retry, but attempts stay as they are
+        pipe.xack(stream, group, eid).xdel(stream, eid).zadd(DELAYED, {json.dumps([stream, {**f, "g": group}]): not_before})
+        await pipe.execute()
+
+    async def queued(self, topic) -> int:
+        pipe = self.r.pipeline(transaction=True)  # one atomic read: a retry moving delayed -> stream is never counted twice or missed
+        members, length = await pipe.zrange(DELAYED, 0, -1).xlen(topic).execute()
+        return sum(json.loads(m)[0] == topic for m in members) + length  # XDELed when finished, so in-flight ones count
 
     async def replay_dead(self, msg_id) -> None:
         async for dead in self.r.scan_iter(match="dead.*", _type="stream"):
@@ -168,7 +182,7 @@ class RedisBus(Bus):
             await self.r.xack(stream, group, eid)
             return
         self.inflight[f["id"]] = (stream, group, eid, f)
-        msg = Message(f["id"], stream, f.get("key") or None, json.loads(f["payload"]), int(f["attempts"]))
+        msg = Message(f["id"], stream, f.get("key") or None, json.loads(f["payload"]), int(f["attempts"]), float(f.get("ts", 0)))
         handler = members[self.rr % len(members)]
         self.rr += 1
         t = asyncio.create_task(self._run(handler, msg))

@@ -53,6 +53,15 @@ class SqliteBus(Bus):
             db.set_state(self.conn, msg_id, "pending", error, attempts + 1, time.time() + delay)
             self.wake.set()
 
+    async def park(self, msg_id, not_before, reason="") -> None:
+        if db.get_message(self.conn, msg_id) is None:
+            return
+        db.set_state(self.conn, msg_id, "pending", reason or None, None, not_before)  # attempts untouched
+        self.wake.set()
+
+    async def queued(self, topic) -> int:
+        return db.count_queued(self.conn, topic)
+
     def _dead(self, msg_id, error, attempts) -> None:
         db.set_state(self.conn, msg_id, "dead", error, attempts)
         db.add_event(self.conn, "dead", msg_id, {"error": error})
@@ -111,7 +120,7 @@ class SqliteBus(Bus):
                 self._dead(r["id"], "malformed payload", r["attempts"] + 1)
                 continue
             db.set_state(self.conn, r["id"], "in_flight")
-            msg = Message(r["id"], r["topic"], r["key"], payload, r["attempts"])
+            msg = Message(r["id"], r["topic"], r["key"], payload, r["attempts"], r["created_at"])
             t = asyncio.create_task(self._run(handler, msg))
             self.running.add(t)
             t.add_done_callback(self.running.discard)

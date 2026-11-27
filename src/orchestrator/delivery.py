@@ -1,5 +1,6 @@
 """Delivery: work.<agent_id> -> A2A send -> result.<task_id>, then ack or nack. Idempotent on message_id."""
 import json
+import time
 from src import config
 from src.a2a_layer.client import send
 from src.bus import topics
@@ -21,14 +22,22 @@ class Delivery:
             await self._result(p, r["status"], r["text"])
             return await self.bus.ack(msg.id)
         row = db.get_agent(self.conn, msg.topic[len(topics.WORK):])
-        if row is None or row["port"] is None:
+        external = row is not None and row["kind"] == "external"
+        url = row["url"] if external else row and row["port"] and f"http://127.0.0.1:{row['port']}"
+        if not url:
             status, text, retryable = "unreachable", "unknown agent", True
         else:
-            status, text, retryable = await send(f"http://127.0.0.1:{row['port']}", p["message_id"], p["text"], self.timeout)
+            status, text, retryable = await send(url, p["message_id"], p["text"], self.timeout)
         if status == "completed":
             db.put_result(self.conn, key, json.dumps({"status": "done", "text": text}))
             await self._result(p, "done", text)
             return await self.bus.ack(msg.id)
+        if external and status == "unreachable":  # outside the run path: wait for it, no attempt consumed
+            if msg.created_at and time.time() - msg.created_at > config.EXTERNAL_PARK_TTL:
+                text, retryable = "park ttl expired: " + text, False
+            else:
+                db.add_event(self.conn, "park", msg.id, {"topic": msg.topic, "error": text})
+                return await self.bus.park(msg.id, time.time() + config.EXTERNAL_PARK_RETRY, text)
         max_retries = getattr(self.bus, "max_retries", config.MAX_RETRIES)
         dead = not retryable or msg.attempts + 1 >= max_retries
         await self._result(p, "dead" if dead else "failed", text)

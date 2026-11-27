@@ -12,6 +12,7 @@ class Message:
     key: str | None
     payload: dict
     attempts: int
+    created_at: float = 0.0  # publish time (epoch seconds); 0 if unknown
 
 
 Handler = Callable[[Message], Awaitable[None]]
@@ -37,6 +38,12 @@ class Bus(ABC):
     @abstractmethod
     async def nack(self, msg_id: str, error: str, retryable: bool = True) -> None: ...
 
+    @abstractmethod
+    async def park(self, msg_id: str, not_before: float, reason: str = "") -> None:
+        """Keep a message pending until `not_before` WITHOUT counting an attempt (unlike nack)."""
+    @abstractmethod
+    async def queued(self, topic: str) -> int:
+        """Messages on `topic` not finished yet: parked, backing off, waiting or in flight."""
     @abstractmethod
     async def replay_dead(self, msg_id: str) -> None: ...
 

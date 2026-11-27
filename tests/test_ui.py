@@ -51,3 +51,17 @@ async def test_dead_and_replay(client):
 async def test_index(client):
     r = await client.get("/")
     assert r.status_code == 200 and "Dead letters" in r.text
+async def test_topology_stub_shape(client):
+    r = (await client.get("/topology")).json()
+    assert r == {"nodes": [], "links": []}
+async def test_agents_report_kind_status_queued(client):
+    db.put_agent(client.bus.conn, "a1", {"name": "a1", "skills": ["funds"]}, 9100, "up")
+    db.put_agent(client.bus.conn, "x1", {"name": "x1", "skills": ["funds"]}, None, "down", "external", "http://127.0.0.1:9300")
+    await client.bus.publish("work.x1", {"message_id": "m", "task_id": "m", "text": "t"})
+    agents = {a["id"]: a for a in (await client.get("/agents")).json()}
+    assert (agents["a1"]["kind"], agents["a1"]["queued"]) == ("managed", 0)
+    assert (agents["x1"]["kind"], agents["x1"]["url"], agents["x1"]["status"], agents["x1"]["queued"]) == \
+        ("external", "http://127.0.0.1:9300", "down", 1)
+async def test_register_external_is_a_stub_and_rejects_bad_body(client):
+    assert (await client.post("/agents/external", json={"url": "http://x"})).status_code == 501
+    assert (await client.post("/agents/external", json={})).status_code == 422

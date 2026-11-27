@@ -9,6 +9,7 @@ from pydantic import BaseModel
 from src.bus import topics
 from src.bus.bus import Bus
 from src.store import db
+from src.ui import external, topology
 
 INDEX = Path(__file__).with_name("static") / "index.html"
 
@@ -24,6 +25,8 @@ class Goal(BaseModel):
 def create_app(bus: Bus, conn=None) -> FastAPI:
     conn = conn or getattr(bus, "conn", None) or db.connect()
     app = FastAPI(title="A2A demo UI")
+    app.include_router(topology.router)
+    app.include_router(external.router)
 
     @app.get("/")
     def index():
@@ -41,8 +44,9 @@ def create_app(bus: Bus, conn=None) -> FastAPI:
         return {"message_id": message_id, "done": body is not None, "body": body}
 
     @app.get("/agents")
-    def agents():
-        return [{"id": a["id"], "spec": json.loads(a["spec_json"]), "port": a["port"], "status": a["status"]}
+    async def agents():
+        return [{"id": a["id"], "spec": json.loads(a["spec_json"]), "port": a["port"], "status": a["status"],
+                 "kind": a["kind"], "url": a["url"], "queued": await bus.queued(topics.work(a["id"]))}
                 for a in db.list_agents(conn)]
 
     @app.post("/agents")

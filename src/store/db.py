@@ -13,6 +13,11 @@ def connect(path=None) -> sqlite3.Connection:
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL")
     conn.executescript(SCHEMA.read_text())
+    cols = {r["name"] for r in conn.execute("PRAGMA table_info(agents)")}
+    for col, ddl in (("kind", "TEXT NOT NULL DEFAULT 'managed'"), ("url", "TEXT")):  # DBs made before external agents
+        if col not in cols:
+            conn.execute(f"ALTER TABLE agents ADD COLUMN {col} {ddl}")
+    conn.commit()
     return conn
 
 
@@ -46,6 +51,8 @@ def list_messages(conn, state: str | None = None) -> list[sqlite3.Row]:
     return conn.execute("SELECT * FROM bus_messages ORDER BY created_at").fetchall()
 
 
+def count_queued(conn, topic: str) -> int:  # pending (incl. parked) or in flight: not finished yet
+    return conn.execute("SELECT COUNT(*) FROM bus_messages WHERE state IN ('pending','in_flight') AND topic=?", (topic,)).fetchone()[0]
 def due_messages(conn, now: float) -> list[sqlite3.Row]:
     return conn.execute("SELECT * FROM bus_messages WHERE state='pending' AND not_before<=? ORDER BY created_at, rowid",
                         (now,)).fetchall()
@@ -73,10 +80,11 @@ def stale_in_flight(conn, older_than: float) -> list[sqlite3.Row]:
 
 
 # --- agents ---------------------------------------------------------------------------
-def put_agent(conn, agent_id: str, spec: dict, port: int | None = None, status: str = "down") -> None:
-    conn.execute("INSERT INTO agents (id, spec_json, port, status) VALUES (?,?,?,?) ON CONFLICT(id) DO UPDATE SET "
-                 "spec_json=excluded.spec_json, port=excluded.port, status=excluded.status",
-                 (agent_id, json.dumps(spec), port, status))
+def put_agent(conn, agent_id: str, spec: dict, port: int | None = None, status: str = "down",
+              kind: str = "managed", url: str | None = None) -> None:
+    conn.execute("INSERT INTO agents (id, spec_json, port, status, kind, url) VALUES (?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET "
+                 "spec_json=excluded.spec_json, port=excluded.port, status=excluded.status, kind=excluded.kind, url=excluded.url",
+                 (agent_id, json.dumps(spec), port, status, kind, url))
     conn.commit()
 
 
