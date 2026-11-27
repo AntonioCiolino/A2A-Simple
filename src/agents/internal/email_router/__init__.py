@@ -1,1 +1,1 @@
-from .agent import AUTOSTART, DESCRIPTION, EXAMPLES, NAME, run
+from .agent import AUTOSTART, DESCRIPTION, EXAMPLES, NAME, TAGS, run

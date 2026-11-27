@@ -11,7 +11,7 @@ Each agent type is its own small project: one folder with its code, its tests an
 
 | File | Purpose |
 |---|---|
-| `agent.py` | `NAME`, `DESCRIPTION`, `EXAMPLES` and `async def run(input: str) -> str`; optional `AUTOSTART = True` for core agents that must always run. |
+| `agent.py` | `NAME`, `DESCRIPTION`, `EXAMPLES` and `async def run(input: str) -> str`; optional `AUTOSTART = True` for core agents that must always run, and `TAGS` (capabilities in the Agent Card that other agents discover with `GET /registry?tag=`). |
 | `__init__.py` | Re-exports `NAME, DESCRIPTION, EXAMPLES, run`. |
 | `README.md` | What it does, how to run it, how to test it, example requests and replies. |
 | `ARCHITECTURE.md` | Input grammar, decision logic, how outcomes map to A2A task states, state and dependencies. |
@@ -20,6 +20,12 @@ Each agent type is its own small project: one folder with its code, its tests an
 | `tests/` | Unit tests of `run()` and the A2A contract over a real process. |
 
 `tests/agents/test_registry.py` fails if a folder is missing any of these.
+
+## Discovery
+
+- An add-on started with `uv run python -m src.agents.external <type> --port N` registers itself with the core (`POST $CORE_URL/agents/external`), retrying for about a minute while the core is down. `--no-register` or `A2A_REGISTER=0` skips it.
+- Agents find each other through the core's registry: `GET /registry?tag=email` returns the live Agent Cards with that tag. d20 finds `email_router` this way.
+- See [../../docs/A2A-AND-THE-BUS.md](../../docs/A2A-AND-THE-BUS.md) for the real A2A messages of d20 calling `email_router`.
 
 ## Testing one agent
 

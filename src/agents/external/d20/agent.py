@@ -21,22 +21,22 @@ def roll(count: int, sides: int, rng=_rng) -> list[int]:
     return [rng.randint(1, sides) for _ in range(count)]
 
 
-PEER = "email_router"  # the core agent this one calls (agent to agent)
+PEER_TAG = "email"  # the capability this agent looks for (agent to agent): any agent whose card has this tag
 
 
 async def find_peer(core_url: str | None = None) -> str | None:
-    """URL of a live email_router agent. EMAIL_ROUTER_URL wins; otherwise ask the core's registry (GET /agents)."""
+    """URL of a live agent with the email capability. EMAIL_ROUTER_URL wins; otherwise ask the core's registry
+    (GET /registry?tag=email), which returns Agent Cards, and use the first card's interface URL."""
     if os.getenv("EMAIL_ROUTER_URL"):
         return os.environ["EMAIL_ROUTER_URL"]
     try:
         async with httpx.AsyncClient(timeout=2) as http:
-            agents = (await http.get((core_url or config.CORE_URL) + "/agents")).json()
-    except (httpx.HTTPError, ValueError):
+            cards = (await http.get((core_url or config.CORE_URL) + "/registry", params={"tag": PEER_TAG})).json()["agents"]
+        return cards[0]["supportedInterfaces"][0]["url"] if cards else None
+    except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError):
         return None
-    for a in agents if isinstance(agents, list) else []:
-        if a.get("status") == "up" and PEER in (a.get("spec") or {}).get("skills", []):
-            return a.get("url") or (f"http://127.0.0.1:{a['port']}" if a.get("port") else None)
-    return None
+
+
 EMAIL_WORD = re.compile(r"\be-?mail\b|\bmail\b")
 TEAM = re.compile(r"\bto\s+(\w+)")
 
@@ -47,7 +47,7 @@ async def email_roll(request: str, result: str) -> str:
     note = {"from": "d20", "body": result}
     url = await find_peer()
     if url is None:
-        return f"{result}\nemail not sent (unreachable): no live {PEER} agent registered with the core"
+        return f"{result}\nemail not sent (unreachable): no live agent with the {PEER_TAG!r} tag in the core registry"
     status, reply, _ = await send(url, uuid.uuid4().hex, f"email to {team.group(1) if team else 'someone'} {json.dumps(note)}")
     return f"{result}\nemail: {reply}" if status == "completed" else f"{result}\nemail not sent ({status}): {reply}"
 

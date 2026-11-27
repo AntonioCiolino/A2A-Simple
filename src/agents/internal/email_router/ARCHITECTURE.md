@@ -34,7 +34,7 @@ None. `MAILBOXES` is a constant with mock addresses. The shared A2A server also 
 
 ## Lifecycle
 
-A core agent: `AUTOSTART = True` in `agent.py` makes `Factory.start_core()` start one at boot when none is live. Its port comes from `AGENT_BASE_PORT` like any managed agent, so callers find it through the core (`GET /agents`), not a fixed port.
+A core agent: `AUTOSTART = True` in `agent.py` makes `Factory.start_core()` start one at boot when none is live. Its port comes from `AGENT_BASE_PORT` like any managed agent, so callers find it through the core's registry by its capability tag (`TAGS = ["email"]`, `GET /registry?tag=email`), not a fixed port.
 
 ## Dependencies
 

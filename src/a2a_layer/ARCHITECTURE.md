@@ -7,7 +7,7 @@ Speak A2A (JSON-RPC binding, protocol version 1.0) on both sides: serve agents a
 ## Agent Card (`card.py`)
 
 - `name` and `description` from the `AgentSpec`; `version` `1.0.0`; one `JSONRPC` interface at the agent's URL.
-- One skill per agent type: `id` = `name` = `tags[0]` = the type's `NAME`, plus its `DESCRIPTION` and `EXAMPLES`. The planner reads these fields to route.
+- One skill per agent type: `id` = `name` = `tags[0]` = the type's `NAME`, then its optional `TAGS` (capabilities, e.g. `email`), plus its `DESCRIPTION` and `EXAMPLES`. The planner reads these fields to route.
 - `capabilities.streaming = false`. Input and output modes: `text/plain`.
 - Extension `https://github.com/AntonioCiolino/A2A-SImple/ext/retry/v1` (`required: false`). A2A has no field for "may this failed task be retried", so a failed task's status message carries `metadata[<uri>] = {"retryable": bool}`.
 

@@ -3,8 +3,8 @@ title: External agent lifecycle (outside the core's supervision)
 ---
 stateDiagram-v2
     [*] --> running: CLI python -m src.agents.external type --port N<br/>or UI Launch (own process group, runtime/ pidfile + log)
-    running --> registered: POST /agents/external {url}<br/>core reads and validates the Agent Card
-    registered --> routable: card skills + EXAMPLES join the planner catalog
+    running --> registered: the add-on POSTs its own URL to CORE_URL /agents/external<br/>(retries while the core is down; UI Launch does the same)<br/>core reads and validates the Agent Card
+    registered --> routable: card skills + EXAMPLES join the planner catalog;<br/>card listed in GET /registry for other agents
     routable --> down: process stops (Stop, crash, kill)
     down --> routable: process back on the same URL
     note right of down

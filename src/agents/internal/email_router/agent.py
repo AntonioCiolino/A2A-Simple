@@ -10,6 +10,7 @@ import sys
 from src.agents import NeedsInput
 
 NAME = "email_router"
+TAGS = ["email"]  # capability tag in the Agent Card: other agents find this one with GET /registry?tag=email
 AUTOSTART = True  # a core service: the factory starts one at boot so other agents (d20) can always reach it
 DESCRIPTION = "Route an email to the right team mailbox (sales, support, billing, legal, hr), optionally given its from/to addresses."
 EXAMPLES = ['route this email to the right team', 'send an email to sales', 'who should get this email about my invoice', 'forward the email from jo@x.com to support', 'which inbox does this complaint email go to', 'route an email to legal']  # sample requests; published in the Agent Card for routing

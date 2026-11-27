@@ -42,7 +42,7 @@ flowchart LR
     factory -->|spawn| managed
     delivery -->|A2A JSON-RPC| managed
     delivery -->|A2A JSON-RPC| ext
-    d20 -.->|GET /agents: where is email_router?| ui
+    d20 -.->|"register on start; GET /registry?tag=email"| ui
     d20 -->|A2A: email the roll| m6
     m6 -->|osascript| mac
     bus -.-|SQLite backend| store

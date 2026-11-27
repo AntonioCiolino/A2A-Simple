@@ -1,6 +1,6 @@
 # A2A Demo System
 
-A small Agent-to-Agent (A2A) system: a web UI, a message bus, an orchestrator, and a factory that spawns mock agents on demand. Messages survive errors and restarts. Design: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Checklist: [docs/PLAN.md](docs/PLAN.md).
+A small Agent-to-Agent (A2A) system: a web UI, a message bus, an orchestrator, and a factory that spawns mock agents on demand. Messages survive errors and restarts. Design: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). What travels on the bus vs. over A2A, with real captured messages: [docs/A2A-AND-THE-BUS.md](docs/A2A-AND-THE-BUS.md). Diagrams: [docs/diagrams/](docs/diagrams/README.md). Checklist: [docs/PLAN.md](docs/PLAN.md).
 
 ## Setup
 

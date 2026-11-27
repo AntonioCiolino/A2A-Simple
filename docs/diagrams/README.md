@@ -68,7 +68,7 @@ flowchart LR
     factory -->|spawn| managed
     delivery -->|A2A JSON-RPC| managed
     delivery -->|A2A JSON-RPC| ext
-    d20 -.->|GET /agents: where is email_router?| ui
+    d20 -.->|"register on start; GET /registry?tag=email"| ui
     d20 -->|A2A: email the roll| m6
     m6 -->|osascript| mac
     bus -.-|SQLite backend| store
@@ -214,14 +214,14 @@ sequenceDiagram
     autonumber
     participant D as delivery (core)
     participant DICE as d20 add-on (own process)
-    participant CORE as core API (GET /agents)
+    participant CORE as core registry (GET /registry)
     participant MAIL as email_router agent (core, started at boot)
     participant OS as macOS Notification Center
 
     D->>DICE: A2A SendMessage "roll 2d6+3 and email it to sales"
     DICE->>DICE: roll the text before "email": 2d6+3 = 12
-    DICE->>CORE: which live agent serves email_router?
-    CORE-->>DICE: http://127.0.0.1:<port>
+    DICE->>CORE: GET /registry?tag=email
+    CORE-->>DICE: Agent Cards with the email tag (email_router, URL http://127.0.0.1:<port>)
     DICE->>MAIL: A2A SendMessage 'email to sales {"from": "d20", "body": "2d6+3: [4, 5] +3 = 12"}'<br/>(new task, fresh message id)
     MAIL->>MAIL: parse envelope, pick team: sales
     MAIL->>OS: osascript display notification (texts passed as argv)
@@ -332,8 +332,8 @@ title: External agent lifecycle (outside the core's supervision)
 ---
 stateDiagram-v2
     [*] --> running: CLI python -m src.agents.external type --port N<br/>or UI Launch (own process group, runtime/ pidfile + log)
-    running --> registered: POST /agents/external {url}<br/>core reads and validates the Agent Card
-    registered --> routable: card skills + EXAMPLES join the planner catalog
+    running --> registered: the add-on POSTs its own URL to CORE_URL /agents/external<br/>(retries while the core is down; UI Launch does the same)<br/>core reads and validates the Agent Card
+    registered --> routable: card skills + EXAMPLES join the planner catalog;<br/>card listed in GET /registry for other agents
     routable --> down: process stops (Stop, crash, kill)
     down --> routable: process back on the same URL
     note right of down

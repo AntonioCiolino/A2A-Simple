@@ -81,23 +81,26 @@ async def test_keeps_the_roll_when_the_email_agent_asks_or_is_down(db_path):
     assert r["status"] == "completed" and "email not sent (unreachable)" in r["text"]
     async with serve(d20, db_path, {"EMAIL_ROUTER_URL": "", "CORE_URL": "http://127.0.0.1:9"}) as dice:  # no core to ask
         r = await send_task(dice, "m3", "roll a d20 and email it to sales")
-    assert r["status"] == "completed" and "no live email_router agent registered with the core" in r["text"]
+    assert r["status"] == "completed" and "no live agent with the 'email' tag in the core registry" in r["text"]
 
 
-async def test_finds_email_router_through_the_core_registry(monkeypatch):
-    """Without EMAIL_ROUTER_URL, d20 asks the core (GET /agents) for a live agent that serves email_router."""
+async def test_finds_its_peer_by_capability_in_the_core_registry(monkeypatch):
+    """Without EMAIL_ROUTER_URL, d20 asks the core's registry for Agent Cards tagged "email" and uses the first card's URL."""
     from fastapi import FastAPI
     import httpx as hx
-    rows = [{"id": "e-down", "status": "down", "port": 9100, "url": None, "spec": {"skills": ["email_router"]}},
-            {"id": "g", "status": "up", "port": 9101, "url": None, "spec": {"skills": ["grocery_price"]}},
-            {"id": "e-up", "status": "up", "port": 9102, "url": None, "spec": {"skills": ["email_router"]}}]
+    seen, cards = [], [{"name": "external-email_router", "skills": [{"id": "email_router", "tags": ["email_router", "email"]}],
+                        "supportedInterfaces": [{"url": "http://127.0.0.1:9102", "protocolBinding": "JSONRPC"}]}]
     core = FastAPI()
-    core.get("/agents")(lambda: rows)
+
+    @core.get("/registry")
+    def registry(tag: str = ""):
+        seen.append(tag)
+        return {"agents": cards}
     real = hx.AsyncClient
     monkeypatch.setattr(d20.httpx, "AsyncClient", lambda **kw: real(transport=hx.ASGITransport(app=core), **kw))
     monkeypatch.delenv("EMAIL_ROUTER_URL", raising=False)
-    assert await d20.find_peer("http://core") == "http://127.0.0.1:9102"
-    rows[2]["status"] = "down"
+    assert await d20.find_peer("http://core") == "http://127.0.0.1:9102" and seen == ["email"]
+    cards.clear()
     assert await d20.find_peer("http://core") is None
     monkeypatch.setenv("EMAIL_ROUTER_URL", "http://override")
     assert await d20.find_peer("http://core") == "http://override"

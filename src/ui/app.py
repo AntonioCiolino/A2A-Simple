@@ -10,7 +10,7 @@ from src.bus import topics
 from src.bus.bus import Bus
 from src.agents import launchable_agent_types
 from src.store import db
-from src.ui import external, topology
+from src.ui import external, registry, topology
 
 INDEX = Path(__file__).with_name("static") / "index.html"
 
@@ -37,6 +37,7 @@ def create_app(bus: Bus, conn=None) -> FastAPI:
     app = FastAPI(title="A2A demo UI")
     app.include_router(topology.router)
     app.include_router(external.router)
+    app.include_router(registry.router)
 
     @app.get("/")
     def index():

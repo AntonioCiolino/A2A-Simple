@@ -21,7 +21,8 @@ def make_card(spec, skills, url: str) -> AgentCard:
             AgentExtension(uri=RETRY_EXTENSION, description=RETRY_DESCRIPTION, required=False)]),
         default_input_modes=["text/plain"],
         default_output_modes=["text/plain"],
-        skills=[AgentSkill(id=s.NAME, name=s.NAME, description=s.DESCRIPTION, tags=[s.NAME],
+        skills=[AgentSkill(id=s.NAME, name=s.NAME, description=s.DESCRIPTION, tags=[s.NAME, *getattr(s, "TAGS", [])],  # TAGS: capabilities other agents discover by (GET /registry?tag=)
+                           
                             examples=list(getattr(s, "EXAMPLES", [])))
                 for s in skills],
     )

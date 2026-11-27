@@ -23,7 +23,7 @@ uv run python -m src.agents.external d20 --port 9310
 curl -s localhost:9310/.well-known/agent-card.json        # Agent Card
 ```
 
-The core never starts it. Register the running process so the router can use it: `curl -X POST localhost:8000/agents/external -H 'content-type: application/json' -d '{"url":"http://127.0.0.1:9310"}'`, or use Launch in the UI's Agents panel.
+The core never starts it. Once serving, it registers itself with the core at `CORE_URL` (default `http://127.0.0.1:8000`), so the router can use it right away; `--no-register` skips that. Launch in the UI's Agents panel does the same.
 
 ## Test
 

@@ -18,6 +18,10 @@ The HTTP API is the system's front door. It binds to `127.0.0.1` and has **no au
 
 `static/index.html` builds the Dead letters list and the Trace view with `innerHTML`, inserting the message payload (which holds the user's request text), `last_error` and event bodies without escaping. (The Agents panel escapes every value and uses data attributes instead of inline script.) A request such as `<img src=x onerror=alert(1)>` that ends up as a dead letter runs as script when the panel is opened. Fix: build those elements with `textContent`, or escape the values (`&`, `<`, `>`, `"`, `'`) before insertion. Until then, do not expose the UI beyond localhost.
 
+## Registry
+
+`GET /registry` tells any caller every live agent's URL and skills. Combined with open registration, a hostile process could register an agent with a popular tag and receive other agents' traffic. Allow-list registrations before exposing this.
+
 ## Data handled
 
 Everything in the events feed: request text, replies, errors, plan decisions. `GET /events` streams it all to any client.

@@ -15,7 +15,7 @@
 
 Agent to agent: after rolling, `email_roll()` sends `email to <team> {"from": "d20", "body": "<roll>"}` to the `email_router` agent with the shared A2A client (`src/a2a_layer/client.py`), as a new task with a fresh message id. The roll is always returned. If the email agent completes, its reply is appended as `email: ...`; otherwise `email not sent (<status>): <reason>` is appended. The d20 task still completes, so a missing email agent never loses a roll.
 
-Finding the peer (`find_peer`): `EMAIL_ROUTER_URL` when set; otherwise ask the core's registry (`GET $CORE_URL/agents`) for a live agent whose skills include `email_router` and use its URL or port. No peer found: the roll is returned with `email not sent (unreachable): no live email_router agent registered with the core`.
+Finding the peer (`find_peer`): `EMAIL_ROUTER_URL` when set; otherwise ask the core's registry by capability, `GET $CORE_URL/registry?tag=email`, which returns Agent Cards, and use the first card's interface URL. No peer found: the roll is returned with `email not sent (unreachable): no live agent with the 'email' tag in the core registry`. The real messages are in [../../../../docs/A2A-AND-THE-BUS.md](../../../../docs/A2A-AND-THE-BUS.md).
 
 ## Outcomes and A2A task states
 

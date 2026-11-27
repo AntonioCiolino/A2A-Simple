@@ -8,7 +8,7 @@ Only the request text and the roll. The roll is sent to `email_router` as the em
 
 - Requests arrive over A2A JSON-RPC from the core's delivery step, or from anyone who can reach the port. There is **no authentication**: the Agent Card declares no security scheme.
 - The process binds to `127.0.0.1` by default, which limits callers to the local machine.
-- Outbound: asks the core at `CORE_URL` for the `email_router` URL, then calls it without credentials. Both must be trusted; anyone who can register an agent with skill `email_router` in the core could receive the rolls.
+- Outbound: registers itself with the core at `CORE_URL`, asks its registry for an agent tagged `email`, then calls it without credentials. Both must be trusted; anyone who can register an agent tagged `email` in the core could receive the rolls.
 
 ## Input handling
 
