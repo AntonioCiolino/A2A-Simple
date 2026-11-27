@@ -2,7 +2,13 @@
 
 Mock phone-call routing: connects a call to sales, support or billing, and asks which one when the request does not say.
 
-Kind: **internal** (`src/agents/internal/route_call/`). Mock agent for the A2A demo.
+Kind: **managed** (`src/agents/internal/route_call/`): the factory starts it inside the core the first time a request needs it. Mock agent for the A2A demo.
+
+## What it is, and why it is here
+
+`route_call` pretends to connect a phone call to sales, support or billing. It is the demo's example of an agent that **asks a question back**.
+
+Say "call my mother" and it cannot tell where the call should go, so instead of failing it answers with a question: "Which destination: sales, support, billing?" In A2A this is the `input_required` state. The UI shows a Reply button; your answer ("billing") goes back to the *same* A2A task, so the agent continues the conversation rather than starting over. If the answer still does not help, it declines instead of asking forever.
 
 ## Examples
 

@@ -18,7 +18,7 @@ await factory.stop_agent(info["agent_id"])
 
 Over the bus: `factory.create {goal_prompt, request_id, skills?}`. From the router it carries the planned type; from the UI's Create agent it carries only a goal, and a live agent of the planned type is reused instead of starting a second one.
 
-It can only start the built-in types in `src/agents/internal/`. It cannot create a new capability.
+It can only start the types in `src/agents/core/` (always, at boot) and `src/agents/internal/` (on demand). It cannot create a new capability.
 
 ## Test
 

@@ -1,6 +1,7 @@
 """A2A agent server: Agent Card + an executor that runs the skill matching the incoming text.
 How a skill ends maps onto A2A task states (see src/agents/__init__.py):
 completed (result as an artifact) | rejected | input_required (multi-turn: the answer continues the task) | failed."""
+import asyncio
 import json
 from starlette.applications import Starlette
 from a2a.helpers import get_message_text, new_task_from_user_message, new_text_part
@@ -10,7 +11,7 @@ from a2a.server.routes import create_agent_card_routes, create_jsonrpc_routes
 from a2a.server.tasks import InMemoryTaskStore, TaskUpdater
 from src.agents import AgentError, NeedsInput, Rejected
 from src.store import db
-from .card import RETRY_EXTENSION, make_card
+from .card import CALLER, RETRY_EXTENSION, make_card
 
 
 def pick_skill(skills, text: str):
@@ -30,9 +31,16 @@ def conversation(task, latest: str) -> str:
     return "\n".join(turns)
 
 
+def _caller(msg) -> str | None:
+    """The caller named in the message metadata (see client.send_task), or None."""
+    meta = msg.metadata
+    return str(meta[CALLER]) if meta is not None and CALLER in meta else None
+
+
 class SkillExecutor(AgentExecutor):
     def __init__(self, skills, conn):
         self.skills, self.conn = skills, conn
+        self._busy = {}  # message_id -> lock: a duplicate that arrives while the first copy runs waits, then replays
 
     def _stored(self, mid):
         row = self.conn.execute("SELECT body FROM results WHERE message_id=?", (mid,)).fetchone()
@@ -64,10 +72,28 @@ class SkillExecutor(AgentExecutor):
         if task is None:
             await event_queue.enqueue_event(new_task_from_user_message(msg))
         up = TaskUpdater(event_queue, context.task_id, context.context_id)
-        done = self._stored(msg.message_id)  # duplicate delivery: return the stored result, run nothing
-        if done is None:
-            done = await self._run(conversation(task, context.get_user_input()), asked_before=task is not None)
-            self._store(msg.message_id, done)
+        done = await self._locked_once(context, msg, task)
+        await self._reply(up, done)
+
+    async def _locked_once(self, context, msg, task) -> dict:
+        """Run the skill once per message id. A duplicate returns the stored result and runs nothing; a duplicate that
+        arrives while the first copy is still running waits for it (one lock per message id in this agent process)."""
+        lock = self._busy.setdefault(msg.message_id, asyncio.Lock())
+        try:
+            async with lock:
+                return self._stored(msg.message_id) or await self._run_and_store(context, msg, task)
+        finally:  # safe to drop: the result is stored before the lock is released, so a later copy finds it
+            self._busy.pop(msg.message_id, None)
+
+    async def _run_and_store(self, context, msg, task) -> dict:
+        trace = {"agent": self.skills[0].NAME if self.skills else None, "caller": _caller(msg), "message_id": msg.message_id}
+        db.add_event(self.conn, "a2a", context.task_id, {**trace, "phase": "start", "text": context.get_user_input()[:200]})
+        done = await self._run(conversation(task, context.get_user_input()), asked_before=task is not None)
+        self._store(msg.message_id, done)
+        db.add_event(self.conn, "a2a", context.task_id, {**trace, "phase": "finish", "state": done["state"], "text": done["text"][:200]})
+        return done
+
+    async def _reply(self, up, done) -> None:
         if done["state"] == "completed":  # the output is an artifact; the status carries no payload
             await up.add_artifact([new_text_part(done["text"])], name="result")
             await up.complete()

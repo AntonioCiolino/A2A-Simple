@@ -4,7 +4,7 @@ import re
 import pytest
 from src.agents import AgentError, all_agent_types, external_agent_types, home, launchable_agent_types
 from src.agents.external import d20 as d20_pkg
-from src.agents.internal.email_router import agent as email_router
+from src.agents.core.email_router import agent as email_router
 from src.agents.external.d20 import agent as d20
 from src.agents.testkit import check_contract, run, serve
 from src.a2a_layer.client import send_task
@@ -22,6 +22,27 @@ def test_lives_in_external_and_the_factory_never_sees_it():
 
 def test_roll_uses_the_given_rng():
     assert d20.roll(3, 6, random.Random(1)) == d20.roll(3, 6, random.Random(1))
+
+
+def test_plain_roll_without_a_notifier_still_rolls():
+    out = run(d20, "roll a d20")  # no core at CORE_URL in tests: the notifier cannot be found
+    first, second = out.split("\n")
+    assert first.startswith("1d20:") and second.startswith("notification not sent (unreachable)")
+
+
+async def test_plain_roll_is_announced_by_the_notifier_over_a2a(db_path):
+    """d20 -> notifier: one agent-to-agent call per plain roll, recorded with its caller."""
+    import json
+    from src.agents.core.notifier import agent as notifier
+    from src.store import db
+    async with serve(notifier, db_path) as note, serve(d20, db_path, {"NOTIFIER_URL": note}) as dice:
+        r = await send_task(dice, "m1", "roll 3d6", caller="orchestrator")
+    first, second = r["text"].split("\n")
+    assert r["status"] == "completed" and first.startswith("3d6:") and second == "notified"
+    calls = [json.loads(e["body"]) for e in db.list_events(db.connect(db_path), 0) if e["kind"] == "a2a"]
+    assert [(c["caller"], c["agent"], c["phase"]) for c in calls] == [
+        ("orchestrator", "d20", "start"), ("d20", "notifier", "start"), ("d20", "notifier", "finish"), ("orchestrator", "d20", "finish")]
+    assert json.loads(calls[1]["text"]) == {"title": "d20 roll", "body": first}
 
 
 def test_plain_roll_is_one_d20():
@@ -69,7 +90,7 @@ async def test_emails_the_roll_through_the_email_router_agent(db_path):
         r = await send_task(dice, "m1", "roll 2d6+3 and email it to sales")
     first, second = r["text"].split("\n")
     assert r["status"] == "completed" and first.startswith("2d6+3:") and 5 <= total(first) <= 15
-    assert second == "email: email routed to sales (sales@example.com) [from: d20; to: -]"
+    assert second.startswith("email: email routed to sales (sales@example.com) [from: d20; to: -] (notification not sent")
 
 
 async def test_keeps_the_roll_when_the_email_agent_asks_or_is_down(db_path):
@@ -97,10 +118,27 @@ async def test_finds_its_peer_by_capability_in_the_core_registry(monkeypatch):
         seen.append(tag)
         return {"agents": cards}
     real = hx.AsyncClient
-    monkeypatch.setattr(d20.httpx, "AsyncClient", lambda **kw: real(transport=hx.ASGITransport(app=core), **kw))
+    from src.agents import peers
+    monkeypatch.setattr(peers.httpx, "AsyncClient", lambda **kw: real(transport=hx.ASGITransport(app=core), **kw))
     monkeypatch.delenv("EMAIL_ROUTER_URL", raising=False)
     assert await d20.find_peer("http://core") == "http://127.0.0.1:9102" and seen == ["email"]
     cards.clear()
     assert await d20.find_peer("http://core") is None
     monkeypatch.setenv("EMAIL_ROUTER_URL", "http://override")
     assert await d20.find_peer("http://core") == "http://override"
+
+
+async def test_the_full_chain_d20_email_router_notifier(db_path):
+    """Two agent-to-agent A2A calls: d20 -> email_router -> notifier, each recorded as a2a events with its caller."""
+    import json
+    from src.agents.core.notifier import agent as notifier
+    from src.store import db
+    async with serve(notifier, db_path) as note, serve(email_router, db_path, {"NOTIFIER_URL": note}) as mail, \
+            serve(d20, db_path, {"EMAIL_ROUTER_URL": mail}) as dice:
+        r = await send_task(dice, "m1", "roll 2d6+3 and email it to billing", caller="orchestrator")
+    assert r["status"] == "completed" and r["text"].endswith("[from: d20; to: -] (notified)")
+    calls = [json.loads(e["body"]) for e in db.list_events(db.connect(db_path), 0) if e["kind"] == "a2a"]
+    assert [(c["caller"], c["agent"], c["phase"]) for c in calls] == [
+        ("orchestrator", "d20", "start"), ("d20", "email_router", "start"), ("email_router", "notifier", "start"),
+        ("email_router", "notifier", "finish"), ("d20", "email_router", "finish"), ("orchestrator", "d20", "finish")]
+    assert all(c["state"] == "completed" for c in calls if c["phase"] == "finish")

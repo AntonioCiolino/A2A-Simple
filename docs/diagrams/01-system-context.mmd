@@ -13,13 +13,16 @@ flowchart LR
             planner{{"planner<br/>cascade: Laya then OpenAI"}}
         end
         factory["factory<br/>starts managed agents"]
-        subgraph managed["Managed agents (one port each, in-process)"]
+        subgraph coreag["Core agents (started at boot)"]
+            m6[email_router]
+            m7[notifier]
+        end
+        subgraph managed["Managed agents (started on demand)"]
             m1[grocery_price]
             m2[route_call]
             m3[funds]
             m4[queue_handler]
             m5[boom]
-            m6["email_router<br/>(core, started at boot)"]
         end
         store[("SQLite a2a.db<br/>agents, events, results,<br/>funds, queue_items")]
     end
@@ -39,12 +42,15 @@ flowchart LR
     router --> planner
     planner --> laya
     planner -.->|unsure or none| openai
-    factory -->|spawn| managed
+    factory -->|spawn at boot| coreag
+    factory -->|spawn on demand| managed
     delivery -->|A2A JSON-RPC| managed
+    delivery -->|A2A JSON-RPC| coreag
     delivery -->|A2A JSON-RPC| ext
     d20 -.->|"register on start; GET /registry?tag=email"| ui
     d20 -->|A2A: email the roll| m6
-    m6 -->|osascript| mac
+    m6 -->|"A2A: notify (tag notify)"| m7
+    m7 -->|osascript| mac
     bus -.-|SQLite backend| store
     factory -.->|agents table| store
     m3 -.-> store

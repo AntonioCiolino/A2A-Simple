@@ -2,7 +2,15 @@
 
 Looks up the price of a grocery item in a fixed price table.
 
-Kind: **internal** (`src/agents/internal/grocery_price/`). Mock agent for the A2A demo.
+Kind: **managed** (`src/agents/internal/grocery_price/`): the factory starts it inside the core the first time a request needs it. Mock agent for the A2A demo.
+
+## What it is, and why it is here
+
+`grocery_price` looks up the price of a few grocery items in a fixed table. It is the simplest possible agent, and that is the point: it is the first thing you ask in the demo ("price of milk").
+
+When nothing can answer yet, the system shows its whole path: the planner decides the request belongs to `grocery_price`, the factory notices no such agent is running and starts one, and the answer comes back to the screen. Because the agent itself is trivial, all the attention goes to that path.
+
+If you ask for something it does not know ("price of gold"), it says so and lists what it does know. That is a *rejected* answer: the request reached the right kind of agent, but it is outside what this agent can do.
 
 ## Examples
 

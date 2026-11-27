@@ -90,7 +90,7 @@
   <aside id="panel">
   <section class="pv" id="v-agents"><h2 style="display:flex;justify-content:space-between;align-items:center">Agents <button class="ghost" onclick="loadAgents()">Refresh</button></h2>
     <div id="agentlist"></div>
-    <div class="sect">Start a core agent <span class="muted" style="text-transform:none;letter-spacing:0">in the core, by the factory</span></div>
+    <div class="sect">Start an agent <span class="muted" style="text-transform:none;letter-spacing:0">core or managed, in the core by the factory</span></div>
     <div class="form"><select id="ctype"></select><button onclick="startCore()">Start</button></div>
     <div class="form" style="margin-top:6px"><input id="goal" placeholder="or describe a goal, e.g. look up grocery prices"><button class="ghost" onclick="mk()">Plan</button></div>
     <div class="sect">Launch an add-on <span class="muted" style="text-transform:none;letter-spacing:0">its own process</span></div>
@@ -183,7 +183,7 @@ async function del(id) {
   $('xmsg').textContent = r.ok ? j.note : j.detail; loadAgents(); loadCatalog(); window.graph && graph.refresh();
 }
 async function delCore(id) {
-  if (!confirm('Delete core agent ' + id + '? The factory stops it; work still queued for it becomes dead letters.')) return;
+  if (!confirm('Delete agent ' + id + '? The factory stops it; work still queued for it becomes dead letters.')) return;
   const r = await fetch('/agents/' + id, {method: 'DELETE'}); const j = await r.json();
   $('xmsg').textContent = r.ok ? 'deleting ' + id + '\u2026' : j.detail;
 }
@@ -197,7 +197,7 @@ async function loadCatalog() {
   const types = (await (await fetch('/catalog')).json()).types;
   const opts = h => types.filter(t => t.home === h).map(t => `<option value="${esc(t.name)}">${esc(t.name)}</option>`).join('');
   const keep = (id, html) => { const v = $(id).value; $(id).innerHTML = html; if (v) $(id).value = v; };
-  keep('ctype', opts('core')); keep('xtype', opts('add-on'));
+  keep('ctype', ['core', 'managed'].map(h => `<optgroup label="${h}">${opts(h)}</optgroup>`).join('')); keep('xtype', opts('add-on'));
   $('typelist').innerHTML = `<div class="sect"><span>All agent types</span><span>${types.length}</span></div>` + types.map(t => {
     const up = t.instances.filter(i => i.status === 'up').length;
     return `<div class="agent"><div class="name"><span class="dot${up ? '' : ' down'}"></span>${esc(t.name)}</div>
@@ -219,7 +219,7 @@ function agentCard(x) {
                          + `<button class="ghost" data-act="del" data-id="${esc(x.id)}">Delete</button>`;
   return `<div class="agent" title="${esc(x.id)}">
     <div class="name"><span class="dot${down ? ' down' : ''}"></span>${esc(x.type || x.id)}</div>
-    <span class="pill${ext ? ' ext' : ''}">${ext ? 'add-on' : 'core'}${down ? ' \u00b7 down' : ''}</span>
+    <span class="pill${ext ? ' ext' : ''}">${esc(x.home || (ext ? 'add-on' : 'managed'))}${down ? ' \u00b7 down' : ''}</span>
     <div class="desc">${esc(x.description)}</div>
     <div class="meta">${esc(x.id)} \u00b7 ${esc(where)}${ext ? ' \u00b7 queued ' + esc(x.queued) : ''}</div>
     <div class="acts">${acts}</div></div>`;
@@ -227,7 +227,8 @@ function agentCard(x) {
 async function loadAgents() {
   const a = await (await fetch('/agents')).json();
   const group = (title, list, none) => `<div class="sect"><span>${title}</span><span>${list.length}</span></div>` + (list.map(agentCard).join('') || `<div class="empty">${none}</div>`);
-  $('agentlist').innerHTML = group('Core agents', a.filter(x => x.kind !== 'external'), 'none running yet: the factory starts them on demand')
+  $('agentlist').innerHTML = group('Core agents', a.filter(x => x.home === 'core'), 'none: they start with the core (or use Start below)')
+    + group('Managed agents', a.filter(x => x.home === 'managed'), 'none yet: the factory starts them when a request needs one')
     + group('Add-ons', a.filter(x => x.kind === 'external'), 'none: launch one below');
 }
 $('agentlist').addEventListener('click', e => {  // buttons carry data-*; no agent text is ever placed inside inline script

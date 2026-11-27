@@ -2,7 +2,13 @@
 
 A durable FIFO queue: `enqueue <item>` stores an item, `drain` returns all pending items in order and marks them done.
 
-Kind: **internal** (`src/agents/internal/queue_handler/`). Mock agent for the A2A demo.
+Kind: **managed** (`src/agents/internal/queue_handler/`): the factory starts it inside the core the first time a request needs it. Mock agent for the A2A demo.
+
+## What it is, and why it is here
+
+`queue_handler` keeps a simple to-do list: "enqueue buy tickets" adds an item, "drain" hands back every waiting item, oldest first, and empties the list. The items live in the agent's own table, so they survive a restart.
+
+It is **not** the system's message bus, even though both deal with queues. The bus is the core's internal plumbing; this is an ordinary agent that happens to store a list. It is here to show an agent with its own durable state, separate from the core, and that a redelivered "enqueue" message adds the item only once.
 
 ## Examples
 

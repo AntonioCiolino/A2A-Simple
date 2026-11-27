@@ -13,6 +13,7 @@ from src.agents import all_agent_types, home, launchable_agent_types
 from src.store import db
 from src.ui import external, registry, topology
 
+LABEL = {"core": "core", "internal": "managed", "external": "add-on"}  # folder -> what the UI calls it
 INDEX = Path(__file__).with_name("static") / "index.html"
 
 
@@ -60,22 +61,23 @@ def create_app(bus: Bus, conn=None) -> FastAPI:
     @app.get("/agents")
     async def agents():
         """Agent rows plus `type` (its agent type) and `description` (the type's DESCRIPTION, else the card or goal text)."""
-        known = {t.NAME: t.DESCRIPTION for t in launchable_agent_types()}
+        known = {t.NAME: t for t in launchable_agent_types()}
         out = []
         for a in db.list_agents(conn):
             spec = json.loads(a["spec_json"])
             kind = (spec.get("skills") or [None])[0]
             out.append({"id": a["id"], "spec": spec, "port": a["port"], "status": a["status"], "kind": a["kind"],
                         "url": a["url"], "queued": await bus.queued(topics.work(a["id"])),
-                        "type": kind, "description": known.get(kind) or spec.get("goal_prompt", "")})
+                        "type": kind, "home": LABEL[home(known[kind])] if kind in known else "add-on",
+                        "description": known[kind].DESCRIPTION if kind in known else spec.get("goal_prompt", "")})
         return out
 
     @app.post("/agents")
     async def create_agent(body: Goal):
-        """Start a core agent: by `type` (always starts one), or by `goal_prompt` (planned; reuses a live agent of that type)."""
+        """Start a core or managed agent: by `type` (always starts one), or by `goal_prompt` (planned; reuses a live one)."""
         internal = {t.NAME: t for t in all_agent_types()}
         if body.type is not None and body.type not in internal:
-            raise HTTPException(400, f"unknown core agent type '{body.type}' (add-ons are launched with /agents/external/launch)")
+            raise HTTPException(400, f"unknown core or managed agent type '{body.type}' (add-ons are launched with /agents/external/launch)")
         if body.type is None and not body.goal_prompt.strip():
             raise HTTPException(400, "give a type or a goal_prompt")
         request_id = uuid.uuid4().hex
@@ -85,24 +87,25 @@ def create_app(bus: Bus, conn=None) -> FastAPI:
 
     @app.delete("/agents/{agent_id}")
     async def delete_agent(agent_id: str):
-        """Delete a core (managed) agent: the factory stops it and removes it. Add-ons use DELETE /agents/external/{id}."""
+        """Delete an agent the factory runs (core or managed): it stops and removes it. Add-ons use DELETE /agents/external/{id}."""
         row = db.get_agent(conn, agent_id)
         if not row or row["kind"] == "external":
-            raise HTTPException(404, "no such core agent")
+            raise HTTPException(404, "no such core or managed agent")
         request_id = uuid.uuid4().hex
         await bus.publish(topics.FACTORY_DELETE, {"agent_id": agent_id, "request_id": request_id})
         return {"agent_id": agent_id, "request_id": request_id, "note": "deleting"}
 
     @app.get("/catalog")
     async def catalog():
-        """Every agent type the system has, running or not: core types (started by the factory) and add-ons (own
-        process), each with its Agent Card (built from the code) and its instances, up or down."""
+        """Every agent type the system has, running or not: core (started at boot), managed (started on demand) and
+        add-ons (own process), each with its Agent Card (built from the code) and its instances, up or down."""
         rows = await agents()
         out = []
-        for t in sorted(launchable_agent_types(), key=lambda t: (home(t), t.NAME)):
-            out.append({"name": t.NAME, "home": "core" if home(t) == "internal" else "add-on",
+        order = {"core": 0, "internal": 1, "external": 2}
+        for t in sorted(launchable_agent_types(), key=lambda t: (order[home(t)], t.NAME)):
+            out.append({"name": t.NAME, "home": LABEL[home(t)],
                         "description": t.DESCRIPTION, "tags": list(getattr(t, "TAGS", [])), "examples": list(t.EXAMPLES),
-                        "autostart": bool(getattr(t, "AUTOSTART", False)),
+                        "autostart": home(t) == "core",
                         "card": card_json(t),
                         "instances": [{k: r[k] for k in ("id", "kind", "status", "port", "url", "queued")}
                                       for r in rows if r["type"] == t.NAME]})

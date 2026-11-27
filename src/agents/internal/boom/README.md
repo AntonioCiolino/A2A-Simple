@@ -2,7 +2,17 @@
 
 Fails on purpose so the system's sad paths (retry, backoff, dead letters) can be shown and tested.
 
-Kind: **internal** (`src/agents/internal/boom/`). Mock agent for the A2A demo.
+Kind: **managed** (`src/agents/internal/boom/`): the factory starts it inside the core the first time a request needs it. Mock agent for the A2A demo.
+
+## What it is, and why it is here
+
+`boom` is an agent whose only job is to fail. That sounds useless, but a messaging system is judged by what happens when things go wrong, and real agents fail at random moments, which makes failures hard to show on stage. `boom` fails on command, in three ways:
+
+- **Fatal** ("boom"): the request can never succeed. The system should give up straight away and put the message in the dead-letter list, where a person can look at it.
+- **Retryable** ("boom retry"): a temporary problem, like a network blip. The system should try again a few times, waiting longer each time, and only then give up.
+- **Flaky** ("flaky job"): fails twice, then works. This shows that retries actually rescue a request, instead of only delaying the failure.
+
+Watch the graph and the Dead letters panel while you send these, to see retry, backoff and dead letters happen.
 
 ## Examples
 

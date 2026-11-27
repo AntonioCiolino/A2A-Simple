@@ -4,6 +4,7 @@ from a2a.types import AgentCapabilities, AgentCard, AgentExtension, AgentInterfa
 # A2A has no standard field for "may this failed task be retried". This extension declares how our agents say it:
 # a TASK_STATE_FAILED status message carries metadata {RETRY_EXTENSION: {"retryable": bool}}. Clients that do not
 # know the extension still get a normal failed task with a human-readable reason.
+CALLER = "caller"  # message metadata key naming who sent an A2A message (orchestrator or an agent), for tracing
 RETRY_EXTENSION = "https://github.com/AntonioCiolino/A2A-Simple/ext/retry/v1"
 RETRY_DESCRIPTION = ("Failed tasks state whether a retry can succeed: the status message metadata holds "
                      f"{{'{RETRY_EXTENSION}': {{'retryable': true|false}}}}. Retryable failures are temporary "

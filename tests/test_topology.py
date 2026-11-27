@@ -22,13 +22,13 @@ async def test_empty_has_only_core(client, monkeypatch):
     monkeypatch.setattr(config, "PLANNER", "stub")  # the stub planner draws no planner node
     nodes, links = await topo(client)
     assert set(nodes) == {"ui", "bus", "orchestrator", "factory"} and links == {("ui", "bus"), ("bus", "orchestrator"), ("bus", "factory")}
-    assert all(set(n) == {"id", "type", "kind", "status", "queued", "name", "description"} for n in nodes.values())
+    assert all(set(n) == {"id", "type", "kind", "status", "queued", "name", "description", "home"} for n in nodes.values())
     assert all(n["description"] for n in nodes.values())  # every node explains itself on hover
 async def test_after_create_stop_kill(client):
     conn = client.bus.conn
     db.put_agent(conn, "a1", {"name": "a1"}, 9100, "up")
     nodes, links = await topo(client)
-    assert nodes["a1"] == {"id": "a1", "type": "agent", "kind": "managed", "status": "up", "queued": 0, "name": "a1", "description": ""}
+    assert nodes["a1"] == {"id": "a1", "type": "agent", "kind": "managed", "status": "up", "queued": 0, "name": "a1", "description": "", "home": "add-on"}
     assert ("bus", "a1") in links and ("factory", "a1") in links
     db.set_agent_status(conn, "a1", "down")  # killed / stopped: still drawn, grey
     assert (await topo(client))[0]["a1"]["status"] == "down"
@@ -145,3 +145,23 @@ async def test_agent_nodes_carry_type_name_and_description(client):
     nodes, _ = await topo(client)
     assert (nodes["grocery_price-1"]["name"], nodes["grocery_price-1"]["description"]) == ("grocery_price", DESCRIPTION)
     assert (nodes["ext-x"]["name"], nodes["ext-x"]["description"]) == ("x", "an add-on from its card")  # unknown type: card text
+def test_a2a_hop_draws_agent_to_agent_calls_only():
+    """a2a events between two agents become one dot straight between them (no bus); calls from the orchestrator do not."""
+    nodes = [{"id": "ext-d20-1", "type": "agent", "name": "d20", "status": "up"},
+             {"id": "email_router-1", "type": "agent", "name": "email_router", "status": "up"},
+             {"id": "notifier-1", "type": "agent", "name": "notifier", "status": "down"}]
+    cases = [{"caller": "d20", "agent": "email_router", "phase": "start", "text": "email to sales {}"},
+             {"caller": "d20", "agent": "email_router", "phase": "finish", "state": "completed", "text": "email routed to sales"},
+             {"caller": "d20", "agent": "email_router", "phase": "finish", "state": "failed", "text": "boom"},
+             {"caller": "orchestrator", "agent": "d20", "phase": "start", "text": "roll"},
+             {"caller": "email_router", "agent": "notifier", "phase": "start", "text": "x"},  # notifier is down: no dot
+             {"agent": "d20", "phase": "start"}]
+    script = ("const {a2aHop}=require('./src/ui/static/graph.js');const [c,n]=JSON.parse(process.argv[1]);"
+              "console.log(JSON.stringify(c.map(b => a2aHop(b, n))));")
+    out = subprocess.run(["node", "-e", script, json.dumps([cases, nodes])], capture_output=True, text=True, check=True,
+                         cwd=str(__import__("pathlib").Path(__file__).parent.parent)).stdout
+    assert json.loads(out) == [
+        {"from": "ext-d20-1", "to": "email_router-1", "label": "A2A email_router: email to sales {}", "color": "#36c9c6"},
+        {"from": "email_router-1", "to": "ext-d20-1", "label": "A2A completed: email routed to sales", "color": "#4fd18b"},
+        {"from": "email_router-1", "to": "ext-d20-1", "label": "A2A failed: boom", "color": "#d00"},
+        None, None, None]

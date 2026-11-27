@@ -4,7 +4,7 @@
 
 1. **Create.** `create_agent(goal, skills=None)`: when `skills` is not given, `plan_type` asks the planner with the same catalog the router uses, limited to internal types. It writes the agent row (`status=down`), then spawns it.
 2. **Spawn.** Binds the stored port if free, otherwise the next free port from `AGENT_BASE_PORT` (500 tried). Builds the app with `a2a_layer.server.build_app`, runs `uvicorn.Server.serve(sockets=[sock])` as an asyncio task, waits until it has started, marks the row `up` with its port, and publishes `agent.up`.
-3. **Core agents at boot.** `start_core()` starts one agent of every internal type with `AUTOSTART = True` (`email_router`) that has no live agent. Off with `A2A_AUTOSTART=0` (the test suite does this).
+3. **Core agents at boot.** `start_core()` starts one agent of every core type (`src/agents/core/`: `email_router`, `notifier`) that has no live agent. Off with `A2A_AUTOSTART=0` (the test suite does this).
 4. **Restore at boot.** `restore_all` respawns every managed row, so agents come back on their old ports after a restart. `src/main.py` does this before subscribers register and before `bus.start()`.
 5. **Health loop** (every 5 s):
    - Managed agents marked `up` whose card does not answer are respawned (`agent.down` with `health check failed`, then `agent.up`).

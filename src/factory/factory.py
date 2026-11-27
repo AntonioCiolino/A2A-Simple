@@ -9,7 +9,7 @@ from src import config
 from src.a2a_layer.server import build_app
 from src.bus import topics
 from src.bus.bus import Bus, Message
-from src.agents import all_agent_types
+from src.agents import all_agent_types, core_agent_types
 from src.store import db
 from src.orchestrator.planner import catalog, make_planner
 from .spec import AgentSpec
@@ -62,7 +62,7 @@ class Factory:
         await self.bus.publish(topics.AGENT_DOWN, {"agent_id": agent_id, "reason": reason})
     async def delete_agent(self, agent_id: str) -> bool:
         """Stop a managed agent and remove its row. Work still queued for it dead-letters ("unknown agent") after the
-        normal retries. A core type with AUTOSTART comes back at the next boot. False when there is no such managed agent."""
+        normal retries. A core type (src/agents/core/) comes back at the next boot. False when there is no such managed agent."""
         if not db.get_agent(self.conn, agent_id) or self._external(agent_id):
             return False
         db.set_agent_status(self.conn, agent_id, "down")  # first: the health loop must not respawn it while it stops
@@ -80,10 +80,10 @@ class Factory:
     async def restore_all(self) -> list[dict]:
         return [await self.respawn(r["id"]) for r in db.list_agents(self.conn) if r["kind"] != "external"]
     async def start_core(self) -> list[str]:
-        """Core agent types (AUTOSTART = True, e.g. email_router) always run: start one of each that has no live agent."""
+        """Core agent types (src/agents/core/: email_router, notifier) always run: start one of each with no live agent."""
         started = []
-        for t in all_agent_types():
-            if getattr(t, "AUTOSTART", False) and not self.live_agent_of(t.NAME):
+        for t in core_agent_types():
+            if not self.live_agent_of(t.NAME):
                 info = await self.create_agent(t.DESCRIPTION, [t.NAME])
                 db.add_event(self.conn, "create_done", None, {"agent_id": info["agent_id"], "type": t.NAME, "goal_prompt": "core agent, started at boot"})
                 started.append(info["agent_id"])

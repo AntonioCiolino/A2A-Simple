@@ -4,7 +4,7 @@
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `A2A_AUTOSTART` | `1` | Start core agent types (`AUTOSTART = True`) at boot. |
+| `A2A_AUTOSTART` | `1` | Start the core agent types (`src/agents/core/`) at boot. |
 | `AGENT_BASE_PORT` | `9100` | First port tried for a managed agent (up to +500). |
 | `A2A_DB` | `./a2a.db` | Agents table and the agents' own data. |
 | `PLANNER` (and planner settings) | see `src/orchestrator/planner/OPERATIONS.md` | Used by `plan_type`. |

@@ -19,21 +19,21 @@ PLANNERS = {"laya": ["laya"], "openai": ["openai"], "cascade": ["laya", "openai"
 
 def build(agents: list[dict], planners: list[str] | None = None) -> dict:
     """Pure: agent rows (as GET /agents returns them) -> graph. Agents hang off the bus; managed ones also off the factory."""
-    nodes = [{"id": n, "type": n, "kind": "core", "status": "up", "queued": 0, "name": n, "description": ABOUT[n]} for n in CORE]
+    nodes = [{"id": n, "type": n, "kind": "core", "status": "up", "queued": 0, "name": n, "description": ABOUT[n], "home": "system"} for n in CORE]
     links = [{"source": s, "target": t} for s, t in CORE_LINKS]
     for p in planners or []:  # the orchestrator asks these which agent fits; they are not on the bus
-        nodes.append({"id": p, "type": "planner", "kind": "planner", "status": "up", "queued": 0, "name": p, "description": ABOUT[p]})
+        nodes.append({"id": p, "type": "planner", "kind": "planner", "status": "up", "queued": 0, "name": p, "description": ABOUT[p], "home": "system"})
         links.append({"source": "orchestrator", "target": p})
     for a in agents:
         nodes.append({"id": a["id"], "type": "agent", "kind": a["kind"], "status": a["status"], "queued": a["queued"],
-                      "name": a.get("type") or a["id"], "description": a.get("description", "")})
+                      "name": a.get("type") or a["id"], "description": a.get("description", ""), "home": a.get("home", "")})
         links.append({"source": "bus", "target": a["id"]})
         if a["kind"] != "external":
             links.append({"source": "factory", "target": a["id"]})
     return {"nodes": nodes, "links": links}
 @router.get("/topology")
 async def topology(request: Request) -> dict:
-    """Contract: {nodes:[{id,type,kind,status,queued,name,description}], links:[{source,target}]}. Reuses the GET /agents handler (one source of truth)."""
+    """Contract: {nodes:[{id,type,kind,status,queued,name,description,home}], links:[{source,target}]}. Reuses the GET /agents handler (one source of truth)."""
     route = next(r for r in request.app.routes if getattr(r, "path", "") == "/agents" and "GET" in r.methods)
     return build(await route.endpoint(), PLANNERS.get(config.PLANNER, []))
 @router.get("/static/{name}")

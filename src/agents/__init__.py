@@ -1,5 +1,6 @@
-"""Agent-type registry. Agent types live in two folders:
-- internal/: built-in types the factory starts and supervises inside the core (they can also be launched externally).
+"""Agent-type registry. Agent types live in three folders:
+- core/: services other agents rely on (email_router, notifier). The factory starts one of each at boot.
+- internal/: managed demo skills the factory starts inside the core when a request first needs one.
 - external/: types that only run as their own process (`uv run python -m src.agents.external <type> --port N`),
   registered by URL. The core never starts them itself, and the planner learns about them from their live Agent Card.
 An agent type package exposes NAME, DESCRIPTION, EXAMPLES and `async def run(input: str) -> str`.
@@ -45,9 +46,19 @@ def _discover(folder: str) -> list:
     return found
 
 
-def all_agent_types() -> list:
-    """The built-in (internal) types: what the factory can start and the router knows without asking anyone."""
+def core_agent_types() -> list:
+    """Core services: always running (started at boot), other agents depend on them."""
+    return _discover("core")
+
+
+def managed_agent_types() -> list:
+    """Managed demo skills: started by the factory on demand."""
     return _discover("internal")
+
+
+def all_agent_types() -> list:
+    """Everything the factory can start and the router knows without asking anyone: core + managed."""
+    return core_agent_types() + managed_agent_types()
 
 
 def external_agent_types() -> list:
@@ -61,5 +72,5 @@ def launchable_agent_types() -> list:
 
 
 def home(agent_type) -> str:
-    """'internal' or 'external': the folder an agent type module lives in."""
+    """'core', 'internal' or 'external': the folder an agent type module lives in."""
     return agent_type.__name__.split(".")[2]

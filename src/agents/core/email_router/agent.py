@@ -1,17 +1,14 @@
-"""Email router: decide which team mailbox an email goes to. Core (internal): the factory starts it at boot (AUTOSTART).
+"""Email router: decide which team mailbox an email goes to. Core service (src/agents/core/): the factory starts it at boot.
 Input is the request text, optionally with the message's envelope (from, to, body) as a JSON object or as `from:` / `to:` lines.
-Each routed email also pops a real macOS notification (see notify_enabled):
+Each routed email is announced by calling the notifier agent over A2A (agent to agent; see notify_team):
   'route this email: my invoice is wrong {"from": "a@x.com", "to": "help@acme.com"}'
   'send an email to sales\nfrom: a@x.com'"""
-import asyncio
 import json
 import re
-import sys
-from src.agents import NeedsInput
+from src.agents import NeedsInput, peers
 
 NAME = "email_router"
 TAGS = ["email"]  # capability tag in the Agent Card: other agents find this one with GET /registry?tag=email
-AUTOSTART = True  # a core service: the factory starts one at boot so other agents (d20) can always reach it
 DESCRIPTION = "Route an email to the right team mailbox (sales, support, billing, legal, hr), optionally given its from/to addresses."
 EXAMPLES = ['route this email to the right team', 'send an email to sales', 'who should get this email about my invoice', 'forward the email from jo@x.com to support', 'which inbox does this complaint email go to', 'route an email to legal']  # sample requests; published in the Agent Card for routing
 MAILBOXES = {"sales": "sales@example.com", "support": "support@example.com", "billing": "billing@example.com",
@@ -23,21 +20,12 @@ KEYWORDS = {  # team -> words that point at it (checked after an explicit team n
     "legal": ("contract", "lawsuit", "nda", "gdpr", "subpoena"),
     "hr": ("payroll", "vacation", "hiring", "resume", "benefits"),
 }
-def notify_enabled() -> bool:
-    """A real macOS notification per routed email. Off elsewhere and under pytest; EMAIL_NOTIFY=0|1 overrides."""
-    import os
-    return os.getenv("EMAIL_NOTIFY", "1" if sys.platform == "darwin" and "pytest" not in sys.modules else "0") == "1"
-
-
-async def notify(title: str, body: str) -> bool:
-    """Show a macOS notification. osascript gets the text as arguments (never spliced into the script)."""
-    script = ["-e", "on run argv", "-e", "display notification (item 1 of argv) with title (item 2 of argv)", "-e", "end run"]
-    try:
-        proc = await asyncio.create_subprocess_exec("osascript", *script, body, title,
-                                                    stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
-        return await asyncio.wait_for(proc.wait(), 5) == 0
-    except (OSError, asyncio.TimeoutError):
-        return False
+async def notify_team(team: str, sender: str | None, body: str) -> str:
+    """Agent to agent: ask the notifier (found by its "notify" tag in the core registry, or NOTIFIER_URL) to show the
+    email. A failed notification never fails the routing; it becomes a note in the reply."""
+    title = f"Email to {team}" + (f" from {sender}" if sender else "")
+    r = await peers.call(NAME, "notify", json.dumps({"title": title, "body": body}), "NOTIFIER_URL")
+    return " (notified)" if r["status"] == "completed" else f" (notification not sent: {r['status']}: {r['text']})"
 
 
 ADDR = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
@@ -88,7 +76,5 @@ async def run(input: str) -> str:
     out = f"email routed to {team} ({MAILBOXES[team]})"
     if env.get("from") or env.get("to"):
         out += f" [from: {sender.group(0) if sender else env.get('from', '-')}; to: {env.get('to', '-')}]"
-    if notify_enabled():
-        title = f"Email to {team}" + (f" from {sender.group(0) if sender else env['from']}" if env.get("from") else "")
-        out += " (notification sent)" if await notify(title, env.get("body") or text) else " (notification failed)"
-    return out
+    who = (sender.group(0) if sender else env["from"]) if env.get("from") else None
+    return out + await notify_team(team, who, env.get("body") or text)

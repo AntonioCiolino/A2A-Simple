@@ -81,3 +81,23 @@ async def test_card_lists_skills(url):
 async def test_unreachable_is_not_a_skill_failure():
     status, _, retryable = await send("http://127.0.0.1:1", "m4", "echo x", timeout=2)
     assert (status, retryable) == ("unreachable", True)
+
+
+async def test_concurrent_duplicates_run_the_skill_once(tmp_path):
+    """Negative: two copies of one message arrive at the same time while the skill is slow (it awaits I/O).
+    The skill runs once and both copies get the same stored answer."""
+    import asyncio, types
+    from src.a2a_layer.server import SkillExecutor
+    from src.store import db
+    calls = []
+
+    async def slow(text):
+        calls.append(text)
+        await asyncio.sleep(0.2)
+        return f"done {len(calls)}"
+    skill = types.SimpleNamespace(NAME="slow", DESCRIPTION="slow", EXAMPLES=[], run=slow)
+    ex = SkillExecutor([skill], db.connect(str(tmp_path / "a.db")))
+    msg = types.SimpleNamespace(message_id="same", metadata=None)
+    ctx = types.SimpleNamespace(task_id="t", context_id="c", get_user_input=lambda: "x")
+    a, b = await asyncio.gather(ex._locked_once(ctx, msg, None), ex._locked_once(ctx, msg, None))
+    assert calls == ["x"] and a == b == {"state": "completed", "text": "done 1"}

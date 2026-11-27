@@ -118,7 +118,7 @@ async def test_factory_plans_with_card_examples(env):
     await f.create_agent("anything")
     assert seen["examples"] and set(seen["examples"]) <= set(seen["types"]) and "funds" in seen["examples"]
 async def test_core_agents_start_at_boot_once(db_path):
-    """email_router is a core agent (AUTOSTART): booting starts one; a second boot reuses it instead of adding another."""
+    """Core agents (src/agents/core/) start at boot, one each; a second start reuses them instead of adding more."""
     bus = SqliteBus(db.connect(db_path), poll=0.05)
     f = Factory(bus, db_path, planner=stub(), autostart=True)
     await f.start()

@@ -23,7 +23,7 @@ BACKOFF_BASE = float(os.getenv("BACKOFF_BASE", "1.0"))  # seconds; delay = base 
 VISIBILITY_TIMEOUT = float(os.getenv("VISIBILITY_TIMEOUT", "30"))  # seconds before unacked redelivery
 UI_PORT = int(os.getenv("UI_PORT", "8000"))
 AGENT_BASE_PORT = int(os.getenv("AGENT_BASE_PORT", "9100"))
-AUTOSTART = os.getenv("A2A_AUTOSTART", "1") == "1"  # factory starts core agent types (AUTOSTART = True) at boot
+AUTOSTART = os.getenv("A2A_AUTOSTART", "1") == "1"  # factory starts the core agent types (src/agents/core/) at boot
 CORE_URL = os.getenv("CORE_URL", f"http://127.0.0.1:{UI_PORT}")  # the core API; agents look up peers here (GET /agents)
 EXTERNAL_PARK_TTL = float(os.getenv("EXTERNAL_PARK_TTL", "3600"))  # seconds a message may stay parked for a down external agent
 EXTERNAL_PARK_RETRY = float(os.getenv("EXTERNAL_PARK_RETRY", "5"))  # seconds between probes of a parked message

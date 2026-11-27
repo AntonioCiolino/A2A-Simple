@@ -3,7 +3,7 @@ import httpx
 from a2a.client import ClientConfig, create_client
 from a2a.helpers import get_artifact_text, get_message_text, new_text_message
 from a2a.types import Role, SendMessageRequest, TaskState
-from .card import RETRY_EXTENSION
+from .card import CALLER, RETRY_EXTENSION
 
 STATES = {TaskState.TASK_STATE_COMPLETED: "completed", TaskState.TASK_STATE_FAILED: "failed",
           TaskState.TASK_STATE_REJECTED: "rejected", TaskState.TASK_STATE_INPUT_REQUIRED: "input_required",
@@ -20,7 +20,7 @@ def _retryable(status_message, text: str) -> bool:
 
 
 async def send_task(agent_url: str, message_id: str, text: str, timeout: float = 10.0,
-                    task_id: str | None = None, context_id: str | None = None) -> dict:
+                    task_id: str | None = None, context_id: str | None = None, caller: str | None = None) -> dict:
     """{status, text, retryable, task_id, context_id}. status: completed | failed | rejected | input_required |
     canceled | auth_required | unreachable. task_id/context_id continue an input_required task (multi-turn).
     "unreachable" means transport failure or timeout, never a skill result."""
@@ -30,6 +30,8 @@ async def send_task(agent_url: str, message_id: str, text: str, timeout: float =
         msg.task_id = task_id
     if context_id:
         msg.context_id = context_id
+    if caller:  # who is calling (orchestrator, or an agent calling a peer): the receiving server records it
+        msg.metadata.update({CALLER: caller})
     try:
         async with httpx.AsyncClient(timeout=timeout) as http:
             client = await create_client(agent_url, ClientConfig(streaming=False, httpx_client=http))

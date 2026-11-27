@@ -11,7 +11,7 @@ The orchestrator's two LangGraphs (router, delivery) are drawn from the code its
 2. [Bus topics - who publishes, who consumes](#02-bus-topics) (`02-bus-topics.mmd`)
 3. [A request end to end - "price of milk" when no agent exists yet](#03-request-sequence) (`03-request-sequence.mmd`)
 4. [Multi-turn - input_required continues the same A2A task](#04-multi-turn-sequence) (`04-multi-turn-sequence.mmd`)
-5. [Agent to agent - d20 emails its roll through email_router](#05-agent-to-agent-sequence) (`05-agent-to-agent-sequence.mmd`)
+5. [Agent to agent - d20 emails its roll; email_router notifies through the notifier](#05-agent-to-agent-sequence) (`05-agent-to-agent-sequence.mmd`)
 6. [Bus message states (the single source of truth)](#06-bus-message-states) (`06-bus-message-states.mmd`)
 7. [How an agent's run() ends, as A2A task states and bus outcomes](#07-a2a-task-states) (`07-a2a-task-states.mmd`)
 8. [Routing - the cascade planner (PLANNER=cascade)](#08-planner-cascade) (`08-planner-cascade.mmd`)
@@ -39,13 +39,16 @@ flowchart LR
             planner{{"planner<br/>cascade: Laya then OpenAI"}}
         end
         factory["factory<br/>starts managed agents"]
-        subgraph managed["Managed agents (one port each, in-process)"]
+        subgraph coreag["Core agents (started at boot)"]
+            m6[email_router]
+            m7[notifier]
+        end
+        subgraph managed["Managed agents (started on demand)"]
             m1[grocery_price]
             m2[route_call]
             m3[funds]
             m4[queue_handler]
             m5[boom]
-            m6["email_router<br/>(core, started at boot)"]
         end
         store[("SQLite a2a.db<br/>agents, events, results,<br/>funds, queue_items")]
     end
@@ -65,12 +68,15 @@ flowchart LR
     router --> planner
     planner --> laya
     planner -.->|unsure or none| openai
-    factory -->|spawn| managed
+    factory -->|spawn at boot| coreag
+    factory -->|spawn on demand| managed
     delivery -->|A2A JSON-RPC| managed
+    delivery -->|A2A JSON-RPC| coreag
     delivery -->|A2A JSON-RPC| ext
     d20 -.->|"register on start; GET /registry?tag=email"| ui
     d20 -->|A2A: email the roll| m6
-    m6 -->|osascript| mac
+    m6 -->|"A2A: notify (tag notify)"| m7
+    m7 -->|osascript| mac
     bus -.-|SQLite backend| store
     factory -.->|agents table| store
     m3 -.-> store
@@ -202,32 +208,37 @@ sequenceDiagram
 ```
 
 <a id="05-agent-to-agent-sequence"></a>
-## Agent to agent - d20 emails its roll through email_router
+## Agent to agent - d20 emails its roll; email_router notifies through the notifier
 
 Source: [`05-agent-to-agent-sequence.mmd`](05-agent-to-agent-sequence.mmd)
 
 ```mermaid
 ---
-title: Agent to agent - d20 emails its roll through email_router
+title: Agent to agent - d20 emails its roll; email_router notifies through the notifier
 ---
 sequenceDiagram
     autonumber
     participant D as delivery (core)
     participant DICE as d20 add-on (own process)
-    participant CORE as core registry (GET /registry)
-    participant MAIL as email_router agent (core, started at boot)
+    participant REG as core registry (GET /registry)
+    participant MAIL as email_router (core agent)
+    participant NTF as notifier (core agent)
     participant OS as macOS Notification Center
-
-    D->>DICE: A2A SendMessage "roll 2d6+3 and email it to sales"
+    D->>DICE: A2A SendMessage "roll 2d6+3 and email it to sales" (caller: orchestrator)
     DICE->>DICE: roll the text before "email": 2d6+3 = 12
-    DICE->>CORE: GET /registry?tag=email
-    CORE-->>DICE: Agent Cards with the email tag (email_router, URL http://127.0.0.1:<port>)
-    DICE->>MAIL: A2A SendMessage 'email to sales {"from": "d20", "body": "2d6+3: [4, 5] +3 = 12"}'<br/>(new task, fresh message id)
+    DICE->>REG: GET /registry?tag=email
+    REG-->>DICE: Agent Card of email_router (URL http://127.0.0.1:<port>)
+    DICE->>MAIL: A2A SendMessage 'email to sales {"from": "d20", "body": "2d6+3 ... = 12"}' (caller: d20)
     MAIL->>MAIL: parse envelope, pick team: sales
-    MAIL->>OS: osascript display notification (texts passed as argv)
-    MAIL-->>DICE: Task COMPLETED "email routed to sales ... (notification sent)"
+    MAIL->>REG: GET /registry?tag=notify
+    REG-->>MAIL: Agent Card of notifier
+    MAIL->>NTF: A2A SendMessage '{"title": "Email to sales from d20", "body": "2d6+3 ... = 12"}' (caller: email_router)
+    NTF->>OS: osascript display notification (texts passed as argv)
+    NTF-->>MAIL: Task COMPLETED "notification shown: ..."
+    MAIL-->>DICE: Task COMPLETED "email routed to sales ... (notified)"
     DICE-->>D: Task COMPLETED "roll" + "email: ..."
-    alt email_router down or asks a question
+    Note over DICE,NTF: each agent's A2A server records an a2a event (caller, phase, state): the UI graph draws these calls agent to agent
+    alt a peer is down or asks a question
         MAIL--xDICE: unreachable / INPUT_REQUIRED
         DICE-->>D: Task COMPLETED with the roll + "email not sent (status)"
     end

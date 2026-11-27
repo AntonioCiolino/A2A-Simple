@@ -17,6 +17,8 @@ Agent to agent: after rolling, `email_roll()` sends `email to <team> {"from": "d
 
 Finding the peer (`find_peer`): `EMAIL_ROUTER_URL` when set; otherwise ask the core's registry by capability, `GET $CORE_URL/registry?tag=email`, which returns Agent Cards, and use the first card's interface URL. No peer found: the roll is returned with `email not sent (unreachable): no live agent with the 'email' tag in the core registry`. The real messages are in [../../../../docs/A2A-AND-THE-BUS.md](../../../../docs/A2A-AND-THE-BUS.md).
 
+Plain rolls (no email word): `notify_roll()` sends `{"title": "d20 roll", "body": <roll>}` to the agent tagged `notify` (`NOTIFIER_URL` wins), through `src/agents/peers.py`, and appends `notified` or `notification not sent (<status>): <reason>`. Emailed rolls are not notified here: `email_router` does it, so each roll pops up once.
+
 ## Outcomes and A2A task states
 
 | Case | `run()` | A2A state |

@@ -27,10 +27,10 @@ def free_port() -> int:
 
 @contextlib.asynccontextmanager
 async def serve(agent, db_path: str, env: dict | None = None):
-    """The agent as a real OS process on a free port. EMAIL_NOTIFY=0 so tests never pop desktop notifications."""
+    """The agent as a real OS process on a free port. NOTIFY_DESKTOP=0 so tests never pop desktop notifications."""
     port = free_port()
     url = f"http://127.0.0.1:{port}"
-    full_env = {**os.environ, "A2A_DB": db_path, "A2A_NO_DOTENV": "1", "EMAIL_NOTIFY": "0", "A2A_REGISTER": "0", **(env or {})}
+    full_env = {**os.environ, "A2A_DB": db_path, "A2A_NO_DOTENV": "1", "NOTIFY_DESKTOP": "0", "A2A_REGISTER": "0", **(env or {})}
     p = subprocess.Popen([sys.executable, "-m", "src.agents.external", agent.NAME, "--port", str(port)],
                          env=full_env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:

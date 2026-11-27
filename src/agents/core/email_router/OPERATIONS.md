@@ -5,13 +5,14 @@
 | Variable | Default | Meaning |
 |---|---|---|
 | `A2A_DB` | `./a2a.db` | SQLite file for the A2A server's `results` table (idempotency). |
-| `EMAIL_NOTIFY` | `1` on macOS, `0` elsewhere and under pytest | `1` shows a desktop notification per routed email. The test kit sets `0` for launched processes. |
+| `NOTIFIER_URL` | empty | Fixed URL of the notifier agent. Empty: find it in the core registry by the `notify` tag. |
+| `CORE_URL` | `http://127.0.0.1:8000` | Core API for that lookup. |
 
 Command line: `--port` (default 9300), `--host` (default `127.0.0.1`).
 
 ## Deployment
 
-- Started by the factory at boot, inside the core process (`A2A_AUTOSTART=1`, the default); it is restored on every reboot like other managed agents. Standalone for testing: `uv run python -m src.agents.external email_router --port N`. Run the core on the Mac whose desktop should show the notifications, in a logged-in user session.
+- Started by the factory at boot, inside the core process (`A2A_AUTOSTART=1`, the default); it is restored on every reboot. Standalone for testing: `uv run python -m src.agents.external email_router --port N`.
 - Binds to `127.0.0.1` by default. Binding to another interface exposes an unauthenticated endpoint (see SECURITY.md).
 - Startup takes about a second. There is no warm-up or external dependency at startup.
 
@@ -31,14 +32,15 @@ Command line: `--port` (default 9300), `--host` (default `127.0.0.1`).
 |---|---|---|
 | d20 says `no live email_router agent` | Core started with `A2A_AUTOSTART=0`, or the agent was stopped | Restart the core with autostart on, or create it from the UI ("route an email"). |
 | `Address already in use` at start | Another process on the port | `lsof -i :N`, stop it or pick another port and re-register. |
-| `(notification failed)` | Not macOS, or `osascript` missing or timed out (5 s) | Set `EMAIL_NOTIFY=0` or run on macOS. |
-| `(notification sent)` but nothing appears | Notifications off for Script Editor, or Focus mode | System Settings > Notifications > Script Editor: allow. |
+| `(notification not sent: unreachable: ...)` | Notifier not running, or `NOTIFIER_URL` wrong | Restart the core (it boots the notifier) or start it under Core agents. |
+| `(notification not sent: failed: ...)` | The notifier could not show it (not macOS, osascript missing) | See the notifier's OPERATIONS.md. |
+| `(notified)` but nothing appears | macOS hides it | See the notifier's OPERATIONS.md (Script Editor permission, Focus). |
 | Wrong team | Keyword order: an explicit team or `to` address wins over keywords | Name the team or set `to`. |
 
 ## Scaling
 
-Stateless: any number of instances, but notifications appear only on the machine each instance runs on.
+Stateless: any number of instances. All of them call the same notifier.
 
 ## Service level
 
-Mock agent: no SLO. Typical latency is a few milliseconds plus the A2A round trip. Notifications add up to 5 seconds when `osascript` is slow.
+Mock agent: no SLO. Typical latency is a few milliseconds plus the A2A round trip. The notifier call adds one A2A round trip.

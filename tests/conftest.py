@@ -2,13 +2,7 @@ import json
 import os
 import uuid
 import pytest
-from tests.stubs import RULES
-# Deterministic routing for the whole run, including the app processes the reboot test boots (they inherit env).
-os.environ["PLANNER"] = "stub"
-os.environ["A2A_REGISTER"] = "0"  # launched agent processes never register with a real core at CORE_URL
-os.environ["A2A_AUTOSTART"] = "0"  # no core agents at boot unless a test asks (tests/test_factory.py)
-os.environ["PLANNER_STUB_RULES"] = json.dumps(RULES)
-from src import config  # noqa: E402  (read after the env above)
+from src import config  # test settings (stub planner, no autostart, no self-registration) are set in ../conftest.py
 from src.store import db
 
 FAST = dict(max_retries=3, backoff_base=0.05, visibility_timeout=0.3, poll=0.05)

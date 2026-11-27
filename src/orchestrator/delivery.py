@@ -49,7 +49,7 @@ class Delivery:
         if not url:
             status, text, retryable, a2a = "unreachable", "unknown agent", True, {}
         else:  # a follow-up carries the A2A task/context of the question it answers
-            a2a = await send_task(url, p["message_id"], p["text"], self.timeout, p.get("a2a_task_id"), p.get("a2a_context_id"))
+            a2a = await send_task(url, p["message_id"], p["text"], self.timeout, p.get("a2a_task_id"), p.get("a2a_context_id"), caller="orchestrator")
             status, text, retryable = a2a["status"], a2a["text"], a2a["retryable"]
         park = external and status == "unreachable"  # outside the run path: wait for it, no attempt consumed
         if park and msg.created_at and time.time() - msg.created_at > config.EXTERNAL_PARK_TTL:

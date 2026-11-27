@@ -9,7 +9,7 @@ import uvicorn
 from fastapi import FastAPI
 from src import config
 from src.agents.external import __main__ as runner
-from src.agents.internal.email_router import agent as email_router
+from src.agents.core.email_router import agent as email_router
 from src.agents.external.d20 import agent as d20
 from src.agents.testkit import free_port, serve
 from src.bus.sqlite_bus import SqliteBus

@@ -18,13 +18,13 @@ Team choice, first match wins:
 3. Keywords: billing (invoice, refund, charge, payment, receipt), support (broken, error, bug, help, outage, password, complaint), sales (quote, pricing, demo, purchase, buy), legal (contract, lawsuit, nda, gdpr, subpoena), hr (payroll, vacation, hiring, resume, benefits).
 4. Nothing: `NeedsInput` asks which team.
 
-Notification: when enabled, `osascript` runs `display notification` with the title `Email to <team> from <sender>` and the body (or the request text). The texts are passed as `argv`, never spliced into the AppleScript. The reply ends in `(notification sent)` or `(notification failed)`; a failed notification never fails the routing. No email is actually sent.
+Notification, agent to agent: `notify_team()` finds the notifier by its capability tag (`src/agents/peers.py`: `NOTIFIER_URL`, else `GET $CORE_URL/registry?tag=notify`) and sends it `{"title": "Email to <team> from <sender>", "body": <body or request text>}` as a new A2A task, naming itself as the caller. The reply ends in `(notified)`, or `(notification not sent: <status>: <reason>)`; a failed notification never fails the routing. No email is actually sent.
 
 ## Outcomes and A2A task states
 
 | Case | `run()` | A2A state |
 |---|---|---|
-| team found | returns `email routed to <team> (<mailbox>)` plus `[from: ..; to: ..]` when an envelope was given | `completed` |
+| team found | returns `email routed to <team> (<mailbox>)` plus `[from: ..; to: ..]` when an envelope was given, plus the notification note | `completed` |
 | no team, first time | `NeedsInput` | `input_required` |
 | no team after the question | server declines | `rejected` |
 
@@ -34,11 +34,11 @@ None. `MAILBOXES` is a constant with mock addresses. The shared A2A server also 
 
 ## Lifecycle
 
-A core agent: `AUTOSTART = True` in `agent.py` makes `Factory.start_core()` start one at boot when none is live. Its port comes from `AGENT_BASE_PORT` like any managed agent, so callers find it through the core's registry by its capability tag (`TAGS = ["email"]`, `GET /registry?tag=email`), not a fixed port.
+A core agent: living in `src/agents/core/` makes `Factory.start_core()` start one at boot when none is live. Its port comes from `AGENT_BASE_PORT` like any managed agent, so callers find it through the core's registry by its capability tag (`TAGS = ["email"]`, `GET /registry?tag=email`), not a fixed port.
 
 ## Dependencies
 
-`osascript` (macOS) for notifications only.
+The `notifier` agent over A2A, for notifications only (found through the core registry; 10 s timeout).
 
 ## Request flow
 

@@ -14,6 +14,9 @@ HELD_OUT = {
     "email_router": ["route this email to billing", "which team should get this message about my refund", "forward this mail to legal",
                      "who handles an email about a broken login", "send this email to hr", "pass this email on to the right inbox",
                      "email the support team", "where should I send this contract email"],
+    "notifier": ["notify me when the coffee is ready", "pop up a message saying meeting in five", "show a desktop alert about the deploy",
+                 "send a notification that the backup finished", "flash a reminder to drink water", "put a notification on my screen",
+                 "alert me that the train leaves soon", "display a popup with the word hello"],
     "boom": ["throw an exception", "fail on purpose", "boom flaky", "blow up", "crash please", "raise an error now", "boom fatal", "trigger a failure"],
 }
 NEGATIVES = ["paint the moon", "hello", "hi there", "good morning", "thanks!", "what is the weather today", "tell me a joke",

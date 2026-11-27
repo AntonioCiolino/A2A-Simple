@@ -54,6 +54,22 @@
     if (topic === 'agent.down') return 'agent down';
     return clip(topic);
   }
+  // Pure: an "a2a" event (an agent's A2A server started or finished a task) between two agents -> one dot, drawn
+  // straight from agent to agent because agent-to-agent calls do not use the bus. `nodes` carry their agent type in
+  // `name`. Calls from the orchestrator are already drawn by the work/result hops, so they give null.
+  // -> {from, to, label, color} or null.
+  function a2aHop(body, nodes) {
+    if (typeof body === 'string') { try { body = JSON.parse(body); } catch (e) { return null; } }
+    const b = body || {};
+    if (!b.caller || b.caller === 'orchestrator' || !b.agent) return null;
+    const byName = name => (nodes.find(n => n.type === 'agent' && n.name === name && n.status !== 'down') || {}).id;
+    const caller = byName(b.caller), agent = byName(b.agent);
+    if (!caller || !agent) return null;
+    const clip = t => { t = String(t == null ? '' : t); return t.length > 26 ? t.slice(0, 25) + '\u2026' : t; };
+    if (b.phase === 'start') return { from: caller, to: agent, label: 'A2A ' + b.agent + ': ' + clip(b.text), color: '#36c9c6' };
+    const color = { completed: '#4fd18b', rejected: '#e0b252', input_required: '#7fb2ff' }[b.state] || '#d00';
+    return { from: agent, to: caller, label: 'A2A ' + (b.state || 'done') + ': ' + clip(b.text), color };
+  }
   // Pure: SSE event -> {id, on} for the orchestrator step sub-graph (step ids are prefixed 'step:'), or null.
   function stepFor(kind, body) {
     if (typeof body === 'string') { try { body = JSON.parse(body); } catch (e) { return null; } }
@@ -66,8 +82,8 @@
   const STEP_NODES = ['receive', 'plan', 'match', 'dispatch', 'create_agent', 'replay', 'deliver', 'result', 'park', 'fail'];
   const STEP_LINKS = [['receive', 'plan'], ['plan', 'match'], ['match', 'dispatch'], ['match', 'create_agent'],
     ['receive', 'replay'], ['replay', 'deliver'], ['deliver', 'result'], ['deliver', 'park'], ['deliver', 'fail']];
-  root.edgeFor = edgeFor; root.labelFor = labelFor; root.pathFor = pathFor; root.planHops = planHops;
-  if (typeof document === 'undefined') { if (typeof module !== 'undefined') module.exports = { edgeFor, pathFor, planHops, stepFor, labelFor }; return; }
+  root.edgeFor = edgeFor; root.labelFor = labelFor; root.pathFor = pathFor; root.planHops = planHops; root.a2aHop = a2aHop;
+  if (typeof document === 'undefined') { if (typeof module !== 'undefined') module.exports = { edgeFor, pathFor, planHops, stepFor, labelFor, a2aHop }; return; }
 
   const svg = d3.select('#graph');
   let W = 640, H = 360;
@@ -162,7 +178,7 @@
       return n;
     });
     g.select('title').text(d => [d.name && d.name !== d.id ? `${d.name} (${d.id})` : d.id,
-      d.description, d.kind === 'external' ? 'add-on: runs in its own process' : d.type === 'agent' ? 'core: started by the factory' : '',
+      d.description, ({ core: 'core: started at boot, other agents use it', managed: 'managed: started by the factory on demand', 'add-on': 'add-on: runs in its own process' })[d.home] || '',
       d.status === 'down' ? 'DOWN' : ''].filter(Boolean).join('\n'));
     // Drag a node to place it; it stays pinned where dropped. Double-click releases it. The bus bar stays put.
     g.call(d3.drag().filter((ev, d) => d.id !== 'bus')
@@ -259,6 +275,11 @@
   const routeOf = hops => [hops[0][0], ...hops.map(h => h[1])];  // [[a,b],[b,c]] -> [a,b,c]
   function onEvent(e) {
     let body = e.body; if (typeof body === 'string') { try { body = JSON.parse(body); } catch (x) { body = {}; } }
+    if (e.kind === 'a2a') {  // agent to agent over A2A: a straight dot between the two agents, no bus
+      const hop = a2aHop(body, nodes);
+      if (hop) dot([hop.from, hop.to], hop.color, hop.label);
+      return;
+    }
     if (e.kind === 'plan') {  // the plan step asked its planner(s): out with the question, back with the answer
       planHops(body).forEach(([, p, answer]) => {
         if (nodes.some(n => n.id === 'plan:' + p)) { dot(['step:plan', 'plan:' + p], '#b48cff', 'which agent?'); dot(['plan:' + p, 'step:plan'], '#b48cff', answer); }

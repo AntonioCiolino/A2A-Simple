@@ -7,6 +7,7 @@
 | `A2A_DB` | `./a2a.db` | SQLite file for the A2A server's `results` table (idempotency). |
 | `EMAIL_ROUTER_URL` | empty | Fixed URL of the `email_router` agent. Empty: look it up in the core's registry. |
 | `CORE_URL` | `http://127.0.0.1:8000` | Core API: self-registration on start and the peer lookup (`GET /registry?tag=email`). |
+| `NOTIFIER_URL` | empty | Fixed URL of the notifier. Empty: find it in the core registry by the `notify` tag. |
 | `A2A_REGISTER` | `1` | `0` (or `--no-register`) skips self-registration. |
 
 Command line: `--port` (default 9300), `--host` (default `127.0.0.1`).

@@ -14,7 +14,7 @@
 
 ## Catalog vs registry
 
-- `GET /catalog` enumerates what **could** run: every agent type in the code, with the card built from the code and every instance (up or down). The UI's two launchers (Start a core agent, Launch an add-on) and the All agent types list come from it.
+- `GET /catalog` enumerates what **could** run: every agent type in the code, with the card built from the code and every instance (up or down). The UI's two launchers (Start an agent, Launch an add-on) and the All agent types list come from it.
 - `GET /registry` lists what **is** running and reachable: live cards read over HTTP, for agents to discover each other.
 
 ## Registry

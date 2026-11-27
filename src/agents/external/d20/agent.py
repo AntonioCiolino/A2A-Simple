@@ -1,16 +1,11 @@
 """Dice roller: 'roll a d20', 'roll 2d6+3', 'roll a d20 with advantage'. External-only: runs as its own process."""
 import json
-import os
 import random
 import re
-import uuid
-import httpx
-from src import config
-from src.a2a_layer.client import send
-from src.agents import AgentError
+from src.agents import AgentError, peers
 
 NAME = "d20"
-DESCRIPTION = "Roll dice for a game, e.g. 'roll a d20', 'roll 2d6+3' or 'roll with advantage'. Can email the result: 'roll 2d6+3 and email it to sales'."
+DESCRIPTION = "Roll dice for a game, e.g. 'roll a d20', 'roll 2d6+3' or 'roll with advantage'. Announces each roll as a desktop notification; can email it: 'roll 2d6+3 and email it to sales'."
 EXAMPLES = ['roll a d20', 'roll 2d6+3', 'roll a d20 with advantage', 'roll for initiative', 'give me a d8', 'roll 4d6 for stats', 'roll a d20 and email it to sales']  # sample requests; published in the Agent Card for routing
 DICE = re.compile(r"(\d*)\s*d\s*(\d+)\s*(?:([+-])\s*(\d+))?")
 MAX_DICE, MAX_SIDES = 100, 1000
@@ -25,16 +20,8 @@ PEER_TAG = "email"  # the capability this agent looks for (agent to agent): any 
 
 
 async def find_peer(core_url: str | None = None) -> str | None:
-    """URL of a live agent with the email capability. EMAIL_ROUTER_URL wins; otherwise ask the core's registry
-    (GET /registry?tag=email), which returns Agent Cards, and use the first card's interface URL."""
-    if os.getenv("EMAIL_ROUTER_URL"):
-        return os.environ["EMAIL_ROUTER_URL"]
-    try:
-        async with httpx.AsyncClient(timeout=2) as http:
-            cards = (await http.get((core_url or config.CORE_URL) + "/registry", params={"tag": PEER_TAG})).json()["agents"]
-        return cards[0]["supportedInterfaces"][0]["url"] if cards else None
-    except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError):
-        return None
+    """URL of a live agent with the email capability (EMAIL_ROUTER_URL wins; else GET /registry?tag=email)."""
+    return await peers.find(PEER_TAG, "EMAIL_ROUTER_URL", core_url)
 
 
 EMAIL_WORD = re.compile(r"\be-?mail\b|\bmail\b")
@@ -45,17 +32,21 @@ async def email_roll(request: str, result: str) -> str:
     """Agent to agent: ask the email_router agent (A2A) to deliver the roll. Never loses the roll: problems become a note."""
     team = TEAM.search(request[EMAIL_WORD.search(request).end():].lower())
     note = {"from": "d20", "body": result}
-    url = await find_peer()
-    if url is None:
-        return f"{result}\nemail not sent (unreachable): no live agent with the {PEER_TAG!r} tag in the core registry"
-    status, reply, _ = await send(url, uuid.uuid4().hex, f"email to {team.group(1) if team else 'someone'} {json.dumps(note)}")
-    return f"{result}\nemail: {reply}" if status == "completed" else f"{result}\nemail not sent ({status}): {reply}"
+    r = await peers.call(NAME, PEER_TAG, f"email to {team.group(1) if team else 'someone'} {json.dumps(note)}", "EMAIL_ROUTER_URL")
+    return f"{result}\nemail: {r['text']}" if r["status"] == "completed" else f"{result}\nemail not sent ({r['status']}): {r['text']}"
+
+
+async def notify_roll(result: str) -> str:
+    """Agent to agent: ask the notifier (tag "notify", or NOTIFIER_URL) to show the roll. Never loses the roll."""
+    r = await peers.call(NAME, "notify", json.dumps({"title": "d20 roll", "body": result}), "NOTIFIER_URL")
+    return f"{result}\nnotified" if r["status"] == "completed" else f"{result}\nnotification not sent ({r['status']}): {r['text']}"
 
 
 async def run(input: str) -> str:
     wants_email = EMAIL_WORD.search(input.lower())
     result = await roll_text(EMAIL_WORD.split(input.lower(), 1)[0] if wants_email else input.lower())
-    return await email_roll(input, result) if wants_email else result
+    # emailed rolls are announced by email_router (one notification per roll); plain rolls are announced here
+    return await email_roll(input, result) if wants_email else await notify_roll(result)
 
 
 async def roll_text(text: str) -> str:
