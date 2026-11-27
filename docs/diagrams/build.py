@@ -14,7 +14,7 @@ HERE = Path(__file__).parent
 INTRO = """# System diagrams
 
 Mermaid sources live next to this file as `NN-name.mmd`; this page is generated from them by `build.py` (do not edit it by hand).
-GitHub, VS Code and Kiro render the blocks below. `uv run python docs/diagrams/build.py --svg` also writes `svg/*.svg` for slides.
+GitHub, VS Code and Kiro render the blocks below. `uv run python docs/diagrams/build.py --svg` also writes `svg/*.svg` for slides (gitignored: generated locally).
 
 The orchestrator's two LangGraphs (router, delivery) are drawn from the code itself in [../orchestrator-graph.md](../orchestrator-graph.md).
 """

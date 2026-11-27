@@ -8,3 +8,10 @@ runtime/
 .DS_Store
 *.db-wal
 *.db-shm
+# generated output and run artifacts (kept locally, not documentation)
+docs/diagrams/svg/
+docs/*.txt
+docs/real-run/
+docs/real-run-*.md
+docs/__init__.py
+scripts/real_run_phases_7_10.sh

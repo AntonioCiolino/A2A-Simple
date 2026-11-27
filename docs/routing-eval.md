@@ -5,7 +5,7 @@ Goal: route more requests correctly with the Laya planner, measured on a labelle
 ## Set
 `tests/routing_eval/data.py`: 40 held-out utterances (8 per agent type; no exact string match with the agents' `EXAMPLES`, which `tests/test_routing_eval.py` enforces. Several are close paraphrases of an example, e.g. "route a call to sales" vs "route call to sales", "dequeue all items" vs "dequeue everything", so accuracy is higher than for entirely new phrasing), 14 plain negatives that must route to nothing (greetings, off-topic, "paint the moon") and 11 near-miss negatives ("what is the price of gold", "buy me a loaf of bread", "call my mother"). Each agent type has 6 examples (`EXAMPLES` in its package) that the planner sees.
 
-Raw runner output: `docs/routing-eval-output.txt` (table) and `docs/routing-eval-misses.txt` (every miss); second set: `docs/routing-eval-fresh-*.txt`.
+Raw runner output (the table and every miss) is not committed: rerun `uv run python -m tests.routing_eval.run ...` to see it, and add `--fresh` for the second set.
 Run (needs Laya on :9931; the data and harness need no network): `uv run python -m tests.routing_eval.run [A B C C-thr D]`.
 
 ## Result (live Laya Q8_0, llama-server :9931, 5 agent types, single hop)
@@ -17,7 +17,7 @@ Run (needs Laya on :9931; the data and harness need no network): `uv run python 
 | C-thr | C without `none`; reject when `confidence` < 0.5 | 24/40 (60%) | 8/14 | 8/11 | 61 ms |
 | D | C, plus a per-type confidence floor calibrated from the examples | 33/40 (82%) | 14/14 | 10/11 | 62 ms |
 
-The table below is the first run; the saved output (`docs/routing-eval-output.txt`) is a re-run for the review. They differ only in C-thr negatives (8/14 then, 6/14 on the re-run); every other cell is identical. Single run per variant on one machine; Laya is deterministic for identical input, but the set is small (a miss is 2.5 points). **Caveat: 88% is an upper estimate.** Prompt wording, the `funds` description and the choice of variant were all looked at against this same 40-item set (probes below). The second set is the check on that.
+The table below is the first run; a re-run for the review (raw output not committed). They differ only in C-thr negatives (8/14 then, 6/14 on the re-run); every other cell is identical. Single run per variant on one machine; Laya is deterministic for identical input, but the set is small (a miss is 2.5 points). **Caveat: 88% is an upper estimate.** Prompt wording, the `funds` description and the choice of variant were all looked at against this same 40-item set (probes below). The second set is the check on that.
 
 A looks perfect on rejection only because it rejects almost everything it is unsure of.
 

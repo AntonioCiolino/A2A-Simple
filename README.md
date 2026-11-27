@@ -72,4 +72,4 @@ Every layer folder below has its own README, ARCHITECTURE, OPERATIONS and SECURI
 
 Routing uses the Laya planner by default (`PLANNER=laya`, `LAYA_URL` defaults to `http://127.0.0.1:9931/v1/systemone`). Agents declare `EXAMPLES` that travel in their Agent Card and drive the routing question; `LAYA_VARIANT` picks the question style (default `C`, comparison in `docs/routing-eval.md`). `PLANNER=openai` uses an OpenAI-compatible server; tests use `PLANNER=stub`.
 
-A recorded run is in [docs/demo-output.txt](docs/demo-output.txt). Scripts are in [scripts/](scripts/).
+Scripts are in [scripts/](scripts/). Real captured messages of one request are in [docs/A2A-AND-THE-BUS.md](docs/A2A-AND-THE-BUS.md).
