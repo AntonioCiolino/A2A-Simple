@@ -18,8 +18,10 @@ from src import config
 from src.bus import topics
 from src.factory.factory import Factory
 from src.orchestrator.delivery import Delivery
+from src.orchestrator.router import Router
 from src.store import db
 from src.ui import external
+from tests.stubs import stub
 from tests.test_bus import until
 def free_port():
     with socket.socket() as s:
@@ -192,3 +194,24 @@ def test_register_rejects_bad_urls_and_non_cards(db_path, monkeypatch):
     assert c.post("/agents/external", json={}).status_code == 422
     assert db.list_agents(db.connect(db_path)) == []
     srv.shutdown()
+
+async def test_graph_orchestrator_routes_to_external_down_then_up(env):
+    """request -> LangGraph router (StubPlanner) -> work.<external> parked while down -> released by the graph delivery on recovery."""
+    p = env.proc()
+    db.put_agent(env.conn, env.id, {"name": env.id, "goal_prompt": "t", "skills": ["funds"]}, p.port, "up", "external", p.url)
+    topic = "request.test." + uuid.uuid4().hex[:8]
+    router = Router(env.bus, env.conn, stub())
+    env.bus.subscribe(topic, router.handle, "router")
+    mids = []
+    for _ in range(3):
+        mids.append(uuid.uuid4().hex)
+        await env.bus.publish(topic, {"message_id": mids[-1], "text": "add 10 to alice"})
+    await until(lambda: any(e["kind"] == "publish" and json.loads(e["body"])["topic"] == topics.work(env.id)
+                            for e in db.list_events(env.conn)), 5)
+    await asyncio.sleep(0.8)
+    assert await env.queued() == 3 and not env.result(mids[0]) and env.balance() == 0
+    await p.start()
+    await until(lambda: all(env.result(m) for m in mids), 10)
+    assert env.balance() == 30
+    for e in db.list_events(env.conn):
+        assert e["kind"] != "dead"

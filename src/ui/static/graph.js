@@ -15,8 +15,20 @@
     }
     return null;
   }
+  // Pure: SSE event -> {id, on} for the orchestrator step sub-graph (step ids are prefixed 'step:'), or null.
+  function stepFor(kind, body) {
+    if (typeof body === 'string') { try { body = JSON.parse(body); } catch (e) { return null; } }
+    const p = body && body.payload;
+    if (kind !== 'publish' || !body || body.topic !== 'event.orchestrator.step' || !p || !p.node) return null;
+    if (p.phase !== 'start' && p.phase !== 'finish') return null;
+    return { id: 'step:' + p.node, on: p.phase === 'start' };
+  }
+  // Steps of both orchestrator graphs (router: receive..create_agent, delivery: receive..fail); 'receive' is shared.
+  const STEP_NODES = ['receive', 'plan', 'match', 'dispatch', 'create_agent', 'replay', 'deliver', 'result', 'park', 'fail'];
+  const STEP_LINKS = [['receive', 'plan'], ['plan', 'match'], ['match', 'dispatch'], ['match', 'create_agent'],
+    ['receive', 'replay'], ['replay', 'deliver'], ['deliver', 'result'], ['deliver', 'park'], ['deliver', 'fail']];
   root.edgeFor = edgeFor;
-  if (typeof document === 'undefined') { if (typeof module !== 'undefined') module.exports = { edgeFor }; return; }
+  if (typeof document === 'undefined') { if (typeof module !== 'undefined') module.exports = { edgeFor, stepFor }; return; }
 
   const svg = d3.select('#graph'), W = 640, H = 360;
   svg.attr('viewBox', [0, 0, W, H]);
@@ -46,7 +58,8 @@
     g.select('circle').attr('fill', fill).attr('stroke', d => d.kind === 'external' ? '#06c' : '#555')
       .attr('stroke-width', d => d.kind === 'external' ? 4 : 1.5).attr('stroke-dasharray', d => d.kind === 'external' ? '4 2' : null)
       .classed('active', d => d.active).attr('stroke', d => d.active ? '#e60' : (d.kind === 'external' ? '#06c' : '#555'));
-    g.select('.label').text(d => d.id.slice(0, 14));
+    g.select('.label').text(d => (d.label || d.id).slice(0, 14));
+    g.on('click', (ev, d) => { if (d.id === 'orchestrator') toggleSteps(); });
     g.select('.down').text(d => d.status === 'down' ? 'DOWN' : '');
     g.select('.badge').text(d => d.queued ? '\u2709' + d.queued : '');
     sim.nodes(nodes); sim.force('link').links(links); sim.alpha(0.6).restart();
@@ -74,6 +87,8 @@
   const later = () => { clearTimeout(timer); timer = setTimeout(refresh, 150); };
   function onEvent(e) {
     let body = e.body; if (typeof body === 'string') { try { body = JSON.parse(body); } catch (x) { body = {}; } }
+    const step = stepFor(e.kind, body);
+    if (step) { highlight(step.id, step.on); return; }
     const edge = edgeFor(e.kind, body);
     if (e.kind === 'publish' && edge) msgEdge[e.ref_id] = edge;
     if (e.kind === 'dead' && msgEdge[e.ref_id]) dot(msgEdge[e.ref_id], '#d00');
@@ -90,6 +105,11 @@
     links = links.filter(l => l.parent !== parent).concat([{ source: parent, target: subNodes[0].id, parent, sub: true }],
       subLinks.map(l => Object.assign({ parent, sub: true }, l)));
     render();
+  }
+  function toggleSteps() {
+    const open = nodes.some(n => n.parent === 'orchestrator');
+    if (open) { nodes = nodes.filter(n => n.parent !== 'orchestrator'); links = links.filter(l => l.parent !== 'orchestrator'); render(); return; }
+    addSubGraph('orchestrator', STEP_NODES.map(id => ({ id: 'step:' + id, label: id })), STEP_LINKS.map(([a, b]) => ({ source: 'step:' + a, target: 'step:' + b })));
   }
   function highlight(id, on) { const n = nodes.find(x => x.id === id); if (n) { n.active = on !== false; render(); } }
   root.graph = { refresh, onEvent, addSubGraph, highlight };

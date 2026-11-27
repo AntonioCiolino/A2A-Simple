@@ -77,3 +77,20 @@ def test_event_to_edge_mapping():
     s = "console.log(JSON.stringify(require('./src/ui/static/graph.js').edgeFor('publish','{\"topic\":\"work.a2\"}')))"
     assert json.loads(subprocess.run(["node", "-e", s], capture_output=True, text=True, check=True,
                                      cwd=str(__import__("pathlib").Path(__file__).parent.parent)).stdout) == ["bus", "a2"]
+
+async def test_sse_forwards_orchestrator_step_events(client):
+    await client.bus.publish("event.orchestrator.step", {"node": "plan", "phase": "start", "message_id": "m1"})
+    text = (await client.get("/events?once=true")).text
+    data = [json.loads(l[6:]) for l in text.splitlines() if l.startswith("data: ")]
+    assert any(json.loads(d["body"])["topic"] == "event.orchestrator.step" and json.loads(d["body"])["payload"]["node"] == "plan" for d in data)
+@pytest.mark.skipif(not shutil.which("node"), reason="node not installed")
+def test_event_to_step_highlight_mapping():
+    step = lambda n, ph: ("publish", {"topic": "event.orchestrator.step", "payload": {"node": n, "phase": ph}})
+    cases = [step("plan", "start"), step("plan", "finish"), ("publish", {"topic": "event.orchestrator.step", "payload": {"phase": "start"}}),
+             step("plan", "weird"), ("publish", {"topic": "work.a1", "payload": {"node": "plan", "phase": "start"}}),
+             ("dead", {"topic": "event.orchestrator.step"}), ("publish", "garbage{"), ("publish", None)]
+    script = ("const {stepFor}=require('./src/ui/static/graph.js');const c=JSON.parse(process.argv[1]);"
+              "console.log(JSON.stringify(c.map(([k,b])=>stepFor(k,b))));")
+    out = subprocess.run(["node", "-e", script, json.dumps(cases)], capture_output=True, text=True, check=True,
+                         cwd=str(__import__("pathlib").Path(__file__).parent.parent)).stdout
+    assert json.loads(out) == [{"id": "step:plan", "on": True}, {"id": "step:plan", "on": False}, None, None, None, None, None, None]

@@ -71,32 +71,34 @@ Checklist so nothing is lost. Each phase ends with a runnable demo step and a pa
 - Respawn on the same port after a crash. Mitigation: ports are stored in `agents` and reassigned if busy.
 
 ## Phase 7: live system graph (2D directed force graph)
-- [ ] `GET /topology` returns current nodes (ui, bus, orchestrator, factory, agent instances) and links.
-- [ ] `src/ui/static/graph.js` (D3, vendored locally, no CDN, no build): directed force layout with arrows; agents appear on `agent.up` and vanish on `agent.down`; a dot travels along an edge per message from the existing SSE events; dead letters red; respawning agent pulses.
-- [ ] Tests: topology endpoint (empty, after create, after stop, after kill), event-to-edge mapping.
+- [x] `GET /topology` returns current nodes (ui, bus, orchestrator, factory, agent instances) and links.
+- [x] `src/ui/static/graph.js` (D3, vendored locally, no CDN, no build): directed force layout with arrows; agents appear on `agent.up` and vanish on `agent.down`; a dot travels along an edge per message from the existing SSE events; dead letters red; respawning agent pulses.
+- [x] Tests: topology endpoint (empty, after create, after stop, after kill), event-to-edge mapping.
 - Done when: creating an agent and sending a message is visible as a node appearing and a dot moving, on a real browser run.
 
 ## Phase 8: drill into the orchestrator while it executes (LangGraph)
-- [ ] Rebuild the orchestrator flow (receive, match agent, create agent if none, deliver, result or dead) as a LangGraph inside `src/orchestrator/`. Public interface unchanged.
-- [ ] Single source of truth: the bus. One graph run handles one bus message. Checkpointer off or in-memory. Ack only after the graph finishes. Retry, backoff and dead-letter stay in the bus, never in LangGraph.
-- [ ] Publish each node start/finish as `event.orchestrator.step` on the bus. Add `draw_mermaid()` output to docs.
-- [ ] Graph UI: click the orchestrator node to expand its steps as a sub-graph; active step highlighted.
+- [x] Rebuild the orchestrator flow (receive, match agent, create agent if none, deliver, result or dead) as a LangGraph inside `src/orchestrator/`. Public interface unchanged.
+- [x] Single source of truth: the bus. One graph run handles one bus message. Checkpointer off or in-memory. Ack only after the graph finishes. Retry, backoff and dead-letter stay in the bus, never in LangGraph.
+- [x] Publish each node start/finish as `event.orchestrator.step` on the bus. Add `draw_mermaid()` output to docs.
+- [x] Graph UI: click the orchestrator node to expand its steps as a sub-graph; active step highlighted.
 - Done when: all existing sad-path, negative and reboot tests pass unchanged on both bus backends, the five agent types are untouched, and the sub-graph updates live during a request.
 - Later option: 3D view with `3d-force-graph` on the same `/topology` and events data.
 
 ## Phase 9: external agents (separate process, outside the run path)
-- [ ] Standalone runner: `uv run python -m src.agents.external <agent_type> --port 9300` serves any existing agent type as an A2A server in its own process. Same package, no code change to the type.
-- [ ] Registration: `POST /agents/external {url}` fetches the Agent Card and stores the agent with `kind=external` and `url` in `agents`. The factory never spawns or respawns it; it only health-checks it.
-- [ ] Parking rule (decision): when an external agent is unreachable, its messages stay `pending` with a `not_before` and the attempt counter does NOT increase. They are released when the health check sees the agent up. Dead-letter happens only for fatal agent errors or a message TTL (`EXTERNAL_PARK_TTL`, default 1 hour). Managed agents keep the existing retry-then-dead rule.
-- [ ] UI: external agents drawn with a distinct border; down = grey with "DOWN"; a badge shows queue depth per agent (messages parked for it); the edge dots visibly stop, then flow again on recovery. `GET /agents` returns `kind`, `status`, `queued`.
-- [ ] Tests (both bus backends): stop the external agent, send N messages, assert queued == N and none dead; restart it, assert all N done in order, none lost, no duplicate side effects (funds applied once); restart the core while the external agent is down, then bring it up; external agent dies mid-request (at-least-once, idempotent); TTL expiry goes dead; bad URL / not an A2A card rejected with 4xx; external agent returns garbage.
+- [x] Standalone runner: `uv run python -m src.agents.external <agent_type> --port 9300` serves any existing agent type as an A2A server in its own process. Same package, no code change to the type.
+- [x] Registration: `POST /agents/external {url}` fetches the Agent Card and stores the agent with `kind=external` and `url` in `agents`. The factory never spawns or respawns it; it only health-checks it.
+- [x] Parking rule (decision): when an external agent is unreachable, its messages stay `pending` with a `not_before` and the attempt counter does NOT increase. They are released when the health check sees the agent up. Dead-letter happens only for fatal agent errors or a message TTL (`EXTERNAL_PARK_TTL`, default 1 hour). Managed agents keep the existing retry-then-dead rule.
+- [x] UI: external agents drawn with a distinct border; down = grey with "DOWN"; a badge shows queue depth per agent (messages parked for it); the edge dots visibly stop, then flow again on recovery. `GET /agents` returns `kind`, `status`, `queued`.
+- [x] Tests (both bus backends): stop the external agent, send N messages, assert queued == N and none dead; restart it, assert all N done in order, none lost, no duplicate side effects (funds applied once); restart the core while the external agent is down, then bring it up; external agent dies mid-request (at-least-once, idempotent); TTL expiry goes dead; bad URL / not an A2A card rejected with 4xx; external agent returns garbage.
 - Done when: demo step works: kill the external agent in a terminal, watch the queue badge climb in the UI, restart it, watch it drain.
 
 ## Phase 10: Laya planner in the orchestrator (replaces keyword matching)
-- [ ] `src/orchestrator/planner.py`: `Planner` interface: `plan(text, agent_types) -> list[str]`. Implementations: `LayaPlanner` (default), `OpenAICompatPlanner` (optional), `StubPlanner` (tests). Chosen by `PLANNER=laya|openai|stub`.
-- [ ] `LayaPlanner`: one POST to `LAYA_URL` (default `http://127.0.0.1:9931/v1/systemone`) with `state` = user text and one `noul` question per agent type built from its `DESCRIPTION`. Wire format as in `/Volumes/FastDisk/AI/laya/gate.py`. Laya model files: `/Volumes/FastDisk/AI/laya/models/` (Q8_0 default).
-- [ ] Remove `plan_skills` keyword matching and each type's `KEYWORDS`. Router and factory use the planner output.
-- [ ] Planner unreachable: the request stays queued on the bus (parking rule), never dead for that reason alone. Planner returns no types: dead with reason `no_route`.
+- [x] `src/orchestrator/planner.py`: `Planner` interface: `plan(text, agent_types) -> list[str]`. Implementations: `LayaPlanner` (default), `OpenAICompatPlanner` (optional), `StubPlanner` (tests). Chosen by `PLANNER=laya|openai|stub`.
+- [x] `LayaPlanner`: one POST to `LAYA_URL` (default `http://127.0.0.1:9931/v1/systemone`) with `state` = user text and one `noul` question per agent type built from its `DESCRIPTION`. Wire format as in `/Volumes/FastDisk/AI/laya/gate.py`. Laya model files: `/Volumes/FastDisk/AI/laya/models/` (Q8_0 default).
+- [x] Remove `plan_skills` keyword matching and each type's `KEYWORDS`. Router and factory use the planner output.
+- [x] Planner unreachable: the request stays queued on the bus (parking rule), never dead for that reason alone. Planner returns no types: dead with reason `no_route`.
 - [x] Decision: single-hop routing only for now (one agent per request). Multi-step ordering ("A then B") is deferred.
-- [ ] Tests use `StubPlanner`; one integration test against a live Laya, skipped if port 9931 is down. Negative tests: Laya down, garbage JSON, timeout, empty answer.
+- [x] Tests use `StubPlanner`; one integration test against a live Laya, skipped if port 9931 is down. Negative tests: Laya down, garbage JSON, timeout, empty answer.
 - Done when: the demo routes by Laya, and every existing sad-path, negative and reboot test still passes.
+
+Note: the UI items (graph, sub-graph, DOWN/badge/dots) are covered by the topology/step-mapping/`/agents` tests; no real-browser run was done, so the "Done when" browser checks are not claimed.

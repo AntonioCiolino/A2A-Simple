@@ -45,7 +45,7 @@ If port 6379 is already taken (for example by a container named `a2a-reboot-redi
 | `src/ui/` | FastAPI app and `static/index.html` | 1. Top-level UI |
 | `src/a2a_layer/` | A2A agent card, server and client (the only code that imports the SDK) | 2. A2A protocol |
 | `src/bus/` | Bus interface, topics, SQLite and Redis backends | 2/3. Agentic messaging |
-| `src/orchestrator/` | `router.py` picks an agent, `delivery.py` sends, retries and dead-letters | 3. Orchestrator |
+| `src/orchestrator/` | `router.py` and `delivery.py` (LangGraphs), `planner/` (Laya), `graph.py` | 3. Orchestrator |
 | `src/factory/` | `AgentSpec`, spawn, stop, restore and respawn agents | 4. Task factory |
 | `src/agents/` | Mock agent plug-ins (each documents itself in its own README.md; outside the core) | 4. Mock skills |
 | `src/store/` | SQLite schema and message state | 5. Sad paths, reboot persistence |
@@ -62,5 +62,10 @@ If port 6379 is already taken (for example by a container named `a2a-reboot-redi
 4. Trigger the error skill. Watch the retry, then the dead letter. Replay it.
 5. Kill the server mid-queue, restart, and show the messages complete.
 6. Set `BUS_BACKEND=redis`, restart, and repeat step 5. Same behavior, different bus. Discuss the `appendfsync` trade-off here.
+
+7. Open the system graph. Click the orchestrator node to see its steps light up during a request.
+8. Start an external agent: `uv run python -m src.agents.external funds --port 9300`, register it with `curl -X POST localhost:8000/agents/external -H 'content-type: application/json' -d '{"url":"http://127.0.0.1:9300"}'`. Stop it, send messages, watch the queue badge climb and the node turn grey (DOWN). Restart it and watch the queue drain.
+
+Routing uses the Laya planner by default (`PLANNER=laya`, `LAYA_URL` defaults to `http://127.0.0.1:9931/v1/systemone`). `PLANNER=openai` uses an OpenAI-compatible server; tests use `PLANNER=stub`.
 
 A recorded run is in [docs/demo-output.txt](docs/demo-output.txt). Scripts are in [scripts/](scripts/).

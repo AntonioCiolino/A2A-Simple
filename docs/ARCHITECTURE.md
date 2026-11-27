@@ -18,10 +18,10 @@ Goal: a small A2A system a person can explain on one slide. Each requirement map
 src/
   main.py            # boots store, factory, orchestrator, UI
   config.py          # ports, db path, retry limits
-  ui/                # (1) app.py, static/index.html
+  ui/                # (1) app.py, topology.py, external.py, static/ (index.html, graph.js, vendored d3)
   a2a_layer/         # (2) server.py, client.py, card.py
   bus/               # (3b) bus.py (interface), sqlite_bus.py (default), redis_bus.py (swap-in), topics.py
-  orchestrator/      # (3) router.py, delivery.py
+  orchestrator/      # (3) router.py, delivery.py (LangGraph), graph.py, planner/
   factory/           # (4) factory.py, spec.py
   agents/            # (4) mock agents, one package each (see each README.md for what it does)
   store/             # (5) db.py, schema.sql
@@ -94,6 +94,11 @@ An agent can run in its own process and be registered by URL. The core never sta
 
 While an external agent is down its messages are parked on the bus: state `pending`, no attempt consumed, released on recovery. They go dead only on a fatal agent error or when the park TTL expires. The UI shows a per-agent queue depth so the backlog is visible.
 
+Registration is `POST /agents/external {url}`: the core fetches the Agent Card, rejects anything that is not an A2A card with 400, and stores the agent with `kind=external` and its `url`. The agent runs with `uv run python -m src.agents.external <agent_type> --port 9300`. `GET /agents` returns `kind`, `status` and `queued` (messages parked for that agent). Parked messages are released by the park timer in delivery (`EXTERNAL_PARK_RETRY`) once the agent answers again; order is not strictly FIFO (see `docs/TODO.md`).
+## Planner and orchestrator graph
+The router asks a `Planner` (`LayaPlanner` default, `OpenAICompatPlanner`, `StubPlanner` for tests) which agent type fits the text. If the planner is unreachable the request is parked on the bus, never dead; if it returns no type the message is dead with `no_route`. Router and delivery are LangGraphs; see `docs/orchestrator-graph.md` for the Mermaid drawing.
+## Single source of truth
+The bus (with SQLite `events`) is the only state. LangGraph holds no state between runs (no checkpointer); each run handles one bus message, and the bus operation (ack, nack, park) happens after the run. The UI graph reads `/topology` for nodes and the SSE `events` feed for dots and `event.orchestrator.step` highlights. Clicking the orchestrator node in the graph expands its steps as a sub-graph; the active step is highlighted from those step events.
 ## Out of scope for the first version
 
 Auth, an external broker as the default (Redis is an optional backend; NATS/Kafka are not planned), real LLM calls, multi-process agents, multi-node deployment, real grocery/telephony/payment integrations, UI styling. The UI is a plain page with a message box, an agent list, a live event log and a dead-letter list.

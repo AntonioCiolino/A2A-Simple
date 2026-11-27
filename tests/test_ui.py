@@ -62,6 +62,6 @@ async def test_agents_report_kind_status_queued(client):
     assert (agents["a1"]["kind"], agents["a1"]["queued"]) == ("managed", 0)
     assert (agents["x1"]["kind"], agents["x1"]["url"], agents["x1"]["status"], agents["x1"]["queued"]) == \
         ("external", "http://127.0.0.1:9300", "down", 1)
-async def test_register_external_is_a_stub_and_rejects_bad_body(client):
-    assert (await client.post("/agents/external", json={"url": "http://x"})).status_code == 501
+async def test_register_external_rejects_bad_url_and_body(client):
+    assert (await client.post("/agents/external", json={"url": "http://x"})).status_code == 400
     assert (await client.post("/agents/external", json={})).status_code == 422

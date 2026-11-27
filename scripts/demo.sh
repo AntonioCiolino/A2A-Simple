@@ -2,6 +2,7 @@
 # Scripted run of PLAN.md demo steps 1-6. Usage: scripts/demo.sh   (step 6 needs docker; skipped if absent)
 cd "$(dirname "$0")/.." || exit 1
 UV=$(command -v uv || echo /Library/Frameworks/Python.framework/Versions/3.10/bin/uv)
+# Routing needs the planner: PLANNER=laya (default, Laya on :9931) or PLANNER=openai. Steps 7-8 (graph, external agent) are manual, see README.
 export UI_PORT=8000 BACKOFF_BASE=0.5 MAX_RETRIES=3
 URL=http://127.0.0.1:$UI_PORT
 PY=$("$UV" run python -c "import sys;print(sys.executable)")  # run python directly so kill -9 hits the server itself
