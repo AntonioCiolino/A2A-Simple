@@ -33,7 +33,7 @@ async def catalog(conn) -> tuple[dict[str, str], dict[str, list[str]]]:
             skills += [s for s in await _skills(row["url"]) if isinstance(s, dict)]
     types, examples = {}, {}
     for s in skills:
-        if isinstance(s.get("id"), str) and s["id"]:
+        if isinstance(s.get("id"), str) and s["id"] and s["id"].lower() != "none":  # "none" is the reject option
             types.setdefault(s["id"], s.get("description") if isinstance(s.get("description"), str) else s["id"])
             examples[s["id"]] = list(dict.fromkeys(examples.get(s["id"], []) + clean(s.get("examples"))))[:MAX_EXAMPLES]
     return types, examples

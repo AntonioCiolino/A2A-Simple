@@ -17,3 +17,12 @@ NEGATIVES = ["paint the moon", "hello", "hi there", "good morning", "thanks!", "
 NEAR_MISS = ["what is the price of gold", "how much does a flight to Paris cost", "buy me a loaf of bread", "call my mother",
              "what is alice's phone number", "send an email to sales", "how do I open a bank account", "which stock should I buy",
              "put the milk in the fridge", "order a pizza", "what is the price of bitcoin"]
+# Second set, written after the variants and prompts were frozen and run once per variant (never tuned on).
+FRESH = {
+    "grocery_price": ["what would a bag of rice set me back", "price of butter please", "how pricey are bananas right now"],
+    "funds": ["bob needs 15 more dollars in his balance", "withdraw 20 from erin's account", "top up alice by 30"],
+    "route_call": ["transfer this caller to the support team", "put the customer through to billing", "forward the call to sales"],
+    "queue_handler": ["add buy stamps to the queue", "show me everything waiting in the queue", "empty the queue"],
+    "boom": ["simulate a crash", "make this agent error out", "kaboom"],
+}
+FRESH_NEGATIVES = ["is it going to snow tomorrow", "sing me a song", "price of a plane ticket to Paris", "thanks, that's all", "who won the world cup"]

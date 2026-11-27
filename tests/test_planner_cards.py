@@ -112,6 +112,13 @@ async def test_external_card_adds_a_new_type_and_duplicates_merge(conn, monkeypa
     assert "put 5 in alice's account" in ex["funds"] and "add 50 to alice" in ex["funds"]
 
 
+async def test_skill_id_none_is_dropped_because_it_is_the_reject_option(conn, monkeypatch):
+    db.put_agent(conn, "ext-3", {"name": "ext", "goal_prompt": "", "skills": ["none"]}, None, "up", "external", "http://x")
+    async def fake(url):
+        return [{"id": "None", "description": "d", "examples": ["a"]}]
+    monkeypatch.setattr(catalog_mod, "_skills", fake)
+    types, _ = await catalog(conn)
+    assert "none" not in {t.lower() for t in types}
 async def test_unreachable_external_card_is_ignored(conn):
     catalog_mod._cards.clear()
     db.put_agent(conn, "ext-2", {"name": "ext", "goal_prompt": "", "skills": ["weather"]}, None, "down", "external", "http://127.0.0.1:9")

@@ -105,7 +105,7 @@ Checklist so nothing is lost. Each phase ends with a runnable demo step and a pa
 Note: the UI items (graph, sub-graph, DOWN/badge/dots) are covered by the topology/step-mapping/`/agents` tests; no real-browser run was done, so the "Done when" browser checks are not claimed.
 ## Phase 11: routing quality (examples through the Agent Card, evidence first)
 - [x] Labelled routing eval in `tests/routing_eval/` (40 held-out, 14 negatives, 11 near-miss) with a runner; results in `docs/routing-eval.md`.
-- [x] Variants A (noul per type), B (choice), C (choice + examples in the question), D (C + calibrated per-type floors) compared on live Laya. Default: C (88% held-out, all negatives rejected, ~61 ms). `LAYA_VARIANT=A|B|C|D`.
+- [x] Variants A (noul per type), B (choice), C (choice + examples in the question), D (C + calibrated per-type floors) compared on live Laya. Default: C (88% held-out, 87% on an untouched second set; 14/14 plain negatives and 9/11 near-miss negatives rejected; ~61 ms). Most of the gain over A is the single choice question (B 78%), examples add 4 utterances of 40 (one of 15 on the second set). `LAYA_VARIANT=A|B|C|D`.
 - [x] Registration through the Agent Card: `EXAMPLES` per agent type, published in each skill's `examples`; the planner builds its question from the live cards (built-in plus registered external agents), so a new agent type is routable with no planner change.
 - [x] Laya has no training or examples input (checked server code and README); examples travel as text in the question. No variant E.
 - [x] Negative tests: no examples, malformed examples, zero agents, unknown label, duplicate labels, very long and empty utterance. PlannerUnavailable still parks.

@@ -1,0 +1,5 @@
+| variant | held-out accuracy | negatives rejected | near-miss rejected | median latency |
+|---|---|---|---|---|
+| B | 12/15 (80%) | 4/5 (80%) | - | 59 ms |
+| C | 13/15 (87%) | 4/5 (80%) | - | 61 ms |
+| D | 13/15 (87%) | 5/5 (100%) | - | 61 ms |
