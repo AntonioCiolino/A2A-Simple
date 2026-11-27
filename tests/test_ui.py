@@ -53,7 +53,7 @@ async def test_index(client):
     assert r.status_code == 200 and "Dead letters" in r.text
 async def test_topology_stub_shape(client):
     r = (await client.get("/topology")).json()
-    assert r == {"nodes": [], "links": []}
+    assert {n["id"] for n in r["nodes"]} == {"ui", "bus", "orchestrator", "factory"} and r["links"]
 async def test_agents_report_kind_status_queued(client):
     db.put_agent(client.bus.conn, "a1", {"name": "a1", "skills": ["funds"]}, 9100, "up")
     db.put_agent(client.bus.conn, "x1", {"name": "x1", "skills": ["funds"]}, None, "down", "external", "http://127.0.0.1:9300")
