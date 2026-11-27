@@ -9,7 +9,7 @@ import uvicorn
 
 from src.a2a_layer.client import send
 from src.a2a_layer.server import build_app
-from src.skills import SkillError
+from src.agents import AgentError
 
 
 def fake(name, keyword, fn):
@@ -25,11 +25,11 @@ async def echo(text):
 
 
 async def flaky(text):
-    raise SkillError("try later", retryable=True)
+    raise AgentError("try later", retryable=True)
 
 
 async def broken(text):
-    raise SkillError("bad input", retryable=False)
+    raise AgentError("bad input", retryable=False)
 
 
 SKILLS = [fake("echo", "echo", echo), fake("flaky", "flaky", flaky), fake("broken", "broken", broken)]

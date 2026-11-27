@@ -1,5 +1,5 @@
 """Deliberately failing skill, for demoing the sad path."""
-from src.skills import SkillError
+from src.agents import AgentError
 
 NAME = "boom"
 DESCRIPTION = "Throws an error. 'retry' fails retryably, 'flaky' fails twice then succeeds, else fatal."
@@ -14,9 +14,9 @@ async def run(input: str) -> str:
         n = _flaky_seen.get(text, 0)
         if n < FLAKY_FAILURES:
             _flaky_seen[text] = n + 1
-            raise SkillError(f"flaky failure {n + 1} of {FLAKY_FAILURES}", retryable=True)
+            raise AgentError(f"flaky failure {n + 1} of {FLAKY_FAILURES}", retryable=True)
         _flaky_seen.pop(text, None)
         return "flaky succeeded after retries"
     if "retry" in text:
-        raise SkillError("boom (retryable)", retryable=True)
-    raise SkillError("boom (fatal)", retryable=False)
+        raise AgentError("boom (retryable)", retryable=True)
+    raise AgentError("boom (fatal)", retryable=False)

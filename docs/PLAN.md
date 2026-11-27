@@ -6,7 +6,7 @@ Checklist so nothing is lost. Each phase ends with a runnable demo step and a pa
 - [ ] Python 3.12 via `uv` (system Python is 3.10). Assumed yes.
 - [x] Bus: SQLite default, Redis Streams with persistence as the swap-in (decided).
 - [ ] `a2a-sdk` 1.x (latest is 1.3.1; 0.3.x is the older API). Phase 0 verifies the API and pins one.
-- [ ] Mock skills are keyword-matched, with no LLM key needed. An LLM planner is added later at one seam.
+- [ ] Mock agent types (`src/agents/`) are keyword-matched, with no LLM key needed. An LLM planner is added later at one seam.
 - [ ] UI is a plain HTML page served by FastAPI (no Node build).
 
 ## Phase 0: spike (de-risk the SDK)
@@ -31,18 +31,18 @@ Checklist so nothing is lost. Each phase ends with a runnable demo step and a pa
 - Done when: the same bus test suite passes on both backends, including `docker restart redis` mid-flight with no lost message.
 - Build this after Phase 4, so the first end-to-end demo runs on SQLite. Listed here so it is not forgotten.
 
-## Phase 2: A2A layer and skills (req 2, mocks)
-- [ ] `a2a_layer/server.py`: build an A2A server from `AgentSpec` plus a skill list.
+## Phase 2: A2A layer and agent types (req 2, mocks)
+- [ ] `a2a_layer/server.py`: build an A2A server from `AgentSpec` plus the agent-type list.
 - [ ] `a2a_layer/client.py`: `send(agent_url, message_id, text) -> result`.
-- [ ] Skills: `grocery_price`, `route_call`, `funds` (add/remove), `boom` (throws, retryable and fatal variants), `queue_handler`.
-- Done when: each skill answers through an A2A server in a test.
+- [ ] Agent types (one package each): `grocery_price`, `route_call`, `funds` (add/remove), `boom` (throws, retryable and fatal variants), `queue_handler`.
+- Done when: each agent type answers through an A2A server in a test.
 
 ## Phase 3: factory (req 4)
 - [ ] `AgentSpec`, `plan_skills(goal_prompt)`, `create_agent`, `stop_agent`, `restore_all`, health check and respawn. Subscribes `factory.create`, publishes `agent.up` / `agent.down`.
-- Done when: "create an agent that looks up grocery prices" yields a live agent with a card listing that skill.
+- Done when: "create an agent that looks up grocery prices" yields a live agent with a card listing that agent type.
 
 ## Phase 4: orchestrator (req 3, 5)
-- [ ] `router.py`: subscribe `request.new`, match to an agent by skill, else publish `factory.create`, then publish `work.<agent>`.
+- [ ] `router.py`: subscribe `request.new`, match to an agent by agent type, else publish `factory.create`, then publish `work.<agent>`.
 - [ ] `delivery.py`: subscribe `work.*`, send over A2A, publish `result.<task_id>`, `ack` or `nack`. Idempotent on message id. Retry, dead-letter and replay come from the bus.
 - Done when: sad-path tests pass (error, agent down, no route, duplicate, kill and restart).
 

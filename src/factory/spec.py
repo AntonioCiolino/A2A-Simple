@@ -1,6 +1,6 @@
 """AgentSpec and the skill planner. `plan_skills` is the one seam where an LLM can replace keyword matching."""
 from dataclasses import asdict, dataclass, field
-from src.skills import all_skills
+from src.agents import all_agent_types
 @dataclass
 class AgentSpec:
     name: str
@@ -14,4 +14,4 @@ class AgentSpec:
 def plan_skills(goal_prompt: str) -> list[str]:
     """Names of skills whose keywords appear in the prompt. Empty list means 'cannot build this agent'."""
     low = goal_prompt.lower()
-    return [s.NAME for s in all_skills() if any(k.lower() in low for k in s.KEYWORDS)]
+    return [s.NAME for s in all_agent_types() if any(k.lower() in low for k in s.KEYWORDS)]

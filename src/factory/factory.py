@@ -9,7 +9,7 @@ from src import config
 from src.a2a_layer.server import build_app
 from src.bus import topics
 from src.bus.bus import Bus, Message
-from src.skills import all_skills
+from src.agents import all_agent_types
 from src.store import db
 from .spec import AgentSpec, plan_skills
 HOST = "127.0.0.1"
@@ -83,7 +83,7 @@ class Factory:
         sock = self._bind(row["port"])
         port = sock.getsockname()[1]
         url = f"http://{HOST}:{port}"
-        skills = [s for s in all_skills() if s.NAME in spec.skills]
+        skills = [s for s in all_agent_types() if s.NAME in spec.skills]
         server = uvicorn.Server(uvicorn.Config(build_app(spec, skills, url, self.db_path), log_level="warning"))
         task = asyncio.create_task(server.serve(sockets=[sock]))
         while not server.started and not task.done():

@@ -1,5 +1,5 @@
 """Mock grocery price lookup from a fake price table."""
-from src.skills import SkillError
+from src.agents import AgentError
 
 NAME = "grocery_price"
 DESCRIPTION = "Look up the price of a grocery item, e.g. 'price of milk'."
@@ -12,4 +12,4 @@ async def run(input: str) -> str:
     for item, price in PRICES.items():
         if item in text:
             return f"{item} costs ${price:.2f}"
-    raise SkillError(f"no price for '{input}'. Known items: {', '.join(PRICES)}", retryable=False)
+    raise AgentError(f"no price for '{input}'. Known items: {', '.join(PRICES)}", retryable=False)

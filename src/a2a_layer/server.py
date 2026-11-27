@@ -8,7 +8,7 @@ from a2a.server.request_handlers import DefaultRequestHandlerV2
 from a2a.server.routes import create_agent_card_routes, create_jsonrpc_routes
 from a2a.server.tasks import InMemoryTaskStore, TaskUpdater
 
-from src.skills import SkillError
+from src.agents import AgentError
 from src.store import db
 from .card import make_card
 
@@ -43,9 +43,9 @@ class SkillExecutor(AgentExecutor):
             skill = pick_skill(self.skills, context.get_user_input())
             try:
                 if skill is None:
-                    raise SkillError("no skill matches the request", retryable=False)
+                    raise AgentError("no skill matches the request", retryable=False)
                 done = {"state": "completed", "text": await skill.run(context.get_user_input())}
-            except SkillError as e:
+            except AgentError as e:
                 done = {"state": "failed", "text": f"{'retryable' if e.retryable else 'fatal'}:{e}"}
             except Exception as e:  # unexpected skill crash: treat as fatal
                 done = {"state": "failed", "text": f"fatal:{e}"}

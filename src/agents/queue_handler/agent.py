@@ -1,7 +1,7 @@
 """Holds items in the durable queue_items table; enqueue and drain on request."""
 import re
 
-from src.skills import SkillError
+from src.agents import AgentError
 from src.store.db import connect
 
 NAME = "queue_handler"
@@ -26,4 +26,4 @@ async def run(input: str) -> str:
             return f"drained {len(rows)}: " + "; ".join(r["payload"] for r in rows)
     finally:
         conn.close()
-    raise SkillError(f"say 'enqueue <item>' or 'drain', got '{input}'", retryable=False)
+    raise AgentError(f"say 'enqueue <item>' or 'drain', got '{input}'", retryable=False)
