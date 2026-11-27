@@ -1,0 +1,70 @@
+
+==== STEP 1: 'price of milk' (no agent exists, factory spawns one) ====
+agents before:
+$ ask: price of milk
+{"message_id":"d88f79f064304ed596cd3c09210f9a2b","done":true,"body":"{\"state\": \"completed\", \"text\": \"milk costs $1.20\"}"}
+agents after:
+ agent grocery_ ['grocery_price'] port 9100 up
+
+==== STEP 2: route a call (second agent spawns) ====
+$ ask: route call to sales
+{"message_id":"6926b09a0a544e2aa80b781365faff3a","done":true,"body":"{\"state\": \"completed\", \"text\": \"call routed to sales (+1-555-0100)\"}"}
+ agent grocery_ ['grocery_price'] port 9100 up
+ agent route_ca ['route_call'] port 9101 up
+
+==== STEP 3: add and remove funds ====
+$ ask: add 50 to alice
+{"message_id":"90326bd565c442c6ae1603b35dc5357c","done":true,"body":"{\"state\": \"completed\", \"text\": \"alice balance is 50.00\"}"}
+$ ask: remove 20 from alice
+{"message_id":"7b8b7ed5e0e74356b9f97d0f07b733b0","done":true,"body":"{\"state\": \"completed\", \"text\": \"alice balance is 30.00\"}"}
+
+==== STEP 4: error skill: retry, dead letter, replay ====
+sent 96737d1927824abd99e73b0a63fd68d8 (retryable error)
+{"message_id":"96737d1927824abd99e73b0a63fd68d8","done":true,"body":"{\"state\": \"failed\", \"text\": \"retryable:boom (retryable)\"}"}
+dead letters:
+[{"id":"be12064a90cb4871815f94a95bcd9a0d","topic":"work.boom-8e06cc","payload":{"message_id":"96737d1927824abd99e73b0a63fd68d8","task_id":"96737d1927824abd99e73b0a63fd68d8","text":"throw an error retry"},"attempts":3,"last_error":"retryable:boom (retryable)"}]
+events for this message (attempts/retries):
+{"id": 19, "ts": 1795792652.830761, "kind": "publish", "ref_id": "fd2c1c9c287b405583a6c92f062f77ce", "body": "{\"topic\": \"request.new\", \"payload\": {\"message_id\": \"96737d1927824abd99e73b0a63fd68d8\", \"text\": \"t
+{"id": 20, "ts": 1795792652.831945, "kind": "publish", "ref_id": "6df9db3c91974546bc2ac182c3cd6e7a", "body": "{\"topic\": \"factory.create\", \"payload\": {\"goal_prompt\": \"throw an error retry\", \"request_id\": \"967
+{"id": 22, "ts": 1795792653.8589902, "kind": "publish", "ref_id": "be12064a90cb4871815f94a95bcd9a0d", "body": "{\"topic\": \"work.boom-8e06cc\", \"payload\": {\"message_id\": \"96737d1927824abd99e73b0a63fd68d8\", \"task_
+{"id": 23, "ts": 1795792653.878761, "kind": "publish", "ref_id": "74a4d837208341c583184616d86958eb", "body": "{\"topic\": \"result.96737d1927824abd99e73b0a63fd68d8\", \"payload\": {\"message_id\": \"96737d1927824abd99e73
+{"id": 24, "ts": 1795792654.902381, "kind": "publish", "ref_id": "47afdc0320d24f8f88ad6568ecc70e41", "body": "{\"topic\": \"result.96737d1927824abd99e73b0a63fd68d8\", \"payload\": {\"message_id\": \"96737d1927824abd99e73
+{"id": 25, "ts": 1795792655.917791, "kind": "publish", "ref_id": "8f05636aec944e959df9f862ac1f0c36", "body": "{\"topic\": \"result.96737d1927824abd99e73b0a63fd68d8\", \"payload\": {\"message_id\": \"96737d1927824abd99e73
+replaying dead message be12064a90cb4871815f94a95bcd9a0d
+{"replayed":"be12064a90cb4871815f94a95bcd9a0d"}
+dead letters after replay (fails again, back in dead because the error is permanent):
+[{"id":"be12064a90cb4871815f94a95bcd9a0d","topic":"work.boom-8e06cc","payload":{"message_id":"96737d1927824abd99e73b0a63fd68d8","task_id":"96737d1927824abd99e73b0a63fd68d8","text":"throw an error retry"},"attempts":3,"last_error":"retryable:boom (retryable)"}]
+
+==== STEP 5: kill -9 mid-queue (sqlite bus), restart, messages complete ====
+published 8 messages, now kill -9 the server
+server killed. restarting
+ agent boom-8e0 ['boom'] port 9103 up
+ agent funds-dd ['funds'] port 9102 up
+ agent grocery_ ['grocery_price'] port 9100 up
+ agent queue_ha ['queue_handler'] port 9104 up
+ agent route_ca ['route_call'] port 9101 up
+messages completed after restart: 8/8
+$ ask: drain the queue
+{"message_id":"b767d5c82bd345a7af3adc16be8f5234","done":true,"body":"{\"state\": \"completed\", \"text\": \"drained 9: seed item; item 1; item 2; item 3; item 4; item 5; item 6; item 7; item 8\"}"}
+STEP PASS
+
+==== STEP 6: BUS_BACKEND=redis (docker compose redis), repeat step 5 ====
+ Container a2a-simple-redis-1 Starting 
+ Container a2a-simple-redis-1 Error response from daemon: failed to set up container networking: driver failed programming external connectivity on endpoint a2a-simple-redis-1 (5c7b98227ada94f829e3e22f43ede5c7af3686c3f807475f248f0d343f74226b): Bind for 0.0.0.0:6379 failed: port is already allocated 
+Error response from daemon: failed to set up container networking: driver failed programming external connectivity on endpoint a2a-simple-redis-1 (5c7b98227ada94f829e3e22f43ede5c7af3686c3f807475f248f0d343f74226b): Bind for 0.0.0.0:6379 failed: port is already allocated
+service "redis" is not running
+redis: 
+$ ask: price of milk
+{"message_id":"a1c52f60e4e94d768e036c721c1b6131","done":true,"body":"{\"state\": \"completed\", \"text\": \"milk costs $1.20\"}"}
+$ ask: enqueue seed
+{"message_id":"a1bed777e5a944138d296f6f8c4ca069","done":true,"body":"{\"state\": \"completed\", \"text\": \"enqueued: seed\"}"}
+published 8 messages, now kill -9 the server
+server killed. restarting
+ agent grocery_ ['grocery_price'] port 9100 up
+ agent queue_ha ['queue_handler'] port 9101 up
+messages completed after restart: 8/8
+$ ask: drain the queue
+{"message_id":"18839a9e0f004a6d9643087d23b4818c","done":true,"body":"{\"state\": \"completed\", \"text\": \"drained 10: seed; seed item; item 1; item 6; item 8; item 2; item 4; item 7; item 5; item 3\"}"}
+STEP PASS
+
+DEMO COMPLETE
