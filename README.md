@@ -34,7 +34,9 @@ docker compose up -d redis                     # Redis with AOF, appendfsync alw
 BUS_BACKEND=redis uv run python -m src.main    # REDIS_URL defaults to redis://localhost:6379
 ```
 
-Other settings are in `src/config.py`: `MAX_RETRIES`, `BACKOFF_BASE`, `VISIBILITY_TIMEOUT`, `AGENT_BASE_PORT`.
+Other settings are in `src/config.py`: `MAX_RETRIES`, `BACKOFF_BASE`, `VISIBILITY_TIMEOUT`, `AGENT_BASE_PORT`, `EXTERNAL_PARK_TTL`, `EXTERNAL_PARK_RETRY`.
+
+If port 6379 is already taken (for example by a container named `a2a-reboot-redis`, which the tests can use as is), run compose on another port: `REDIS_PORT=6380 docker compose up -d redis` and set `REDIS_URL=redis://localhost:6380`. Only one Redis is needed; do not stop a running one just to start the compose one.
 
 ## Directory tour
 
@@ -45,7 +47,7 @@ Other settings are in `src/config.py`: `MAX_RETRIES`, `BACKOFF_BASE`, `VISIBILIT
 | `src/bus/` | Bus interface, topics, SQLite and Redis backends | 2/3. Agentic messaging |
 | `src/orchestrator/` | `router.py` picks an agent, `delivery.py` sends, retries and dead-letters | 3. Orchestrator |
 | `src/factory/` | `AgentSpec`, spawn, stop, restore and respawn agents | 4. Task factory |
-| `src/agents/` | Mock agent types: `grocery_price`, `route_call`, `funds`, `boom`, `queue_handler` | 4. Mock skills |
+| `src/agents/` | Mock agent plug-ins (each documents itself in its own README.md; outside the core) | 4. Mock skills |
 | `src/store/` | SQLite schema and message state | 5. Sad paths, reboot persistence |
 | `src/config.py`, `src/main.py` | Settings and the single entry point | |
 | `tests/` | Unit, sad-path and agent tests | 5. Verification |

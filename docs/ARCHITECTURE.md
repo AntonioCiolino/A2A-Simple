@@ -11,7 +11,7 @@ Goal: a small A2A system a person can explain on one slide. Each requirement map
 | 3 | Orchestrator | `src/orchestrator/` | Subscribes to user requests on the bus, picks an agent, publishes a work message for it, tracks the result. |
 | 3b | Message bus | `src/bus/` | Durable publish/subscribe between our own components (UI, orchestrator, factory, delivery workers). Owns ack, retry, dead-letter. |
 | 4 | Task factory | `src/factory/` | Creates agents from a spec (name, goal prompt, skills). Starts and stops them. |
-| 4 | Agent types (mocks) | `src/agents/` | One package per mock agent type (`agent.py`, `README.md`). Plug-in registry. The factory creates running agent instances from an AgentSpec naming one or more types. |
+| 4 | Agents (mock plug-ins) | `src/agents/` | Outside the A2A Simple core. Each agent is its own small system behind an A2A endpoint; its internals are documented in its own `README.md`, not here. This repo owns only the contract it plugs into (below). |
 | 5 | Sad path and persistence | `src/store/` | SQLite: agents, bus log, events. Survives reboot. |
 
 ```
@@ -23,7 +23,7 @@ src/
   bus/               # (3b) bus.py (interface), sqlite_bus.py (default), redis_bus.py (swap-in), topics.py
   orchestrator/      # (3) router.py, delivery.py
   factory/           # (4) factory.py, spec.py
-  agents/            # (4) one package per agent type: grocery_price/, route_call/, funds/, boom/, queue_handler/ (each agent.py + README.md)
+  agents/            # (4) mock agents, one package each (see each README.md for what it does)
   store/             # (5) db.py, schema.sql
 tests/               # one test file per directory above
 docs/                # this file, PLAN.md
@@ -68,7 +68,7 @@ Interface, about five methods: `publish(topic, payload, key=None)`, `subscribe(t
 1. **Protocol: official `a2a-sdk` (Python).** Each agent is a real A2A server with an Agent Card at `/.well-known/agent-card.json`. The orchestrator is a real A2A client. We write no protocol code ourselves.
 2. **Agents run in one process, one port each.** The factory starts each agent as an `asyncio` uvicorn server on its own port. This is real HTTP A2A traffic but trivial to run on a laptop. A subprocess mode is a later option and does not change the interfaces.
 3. **Agent behavior = `AgentSpec`.** `AgentSpec(name, goal_prompt, skills[])`, where `skills` lists agent-type names. For now they are chosen by the factory from the goal prompt with a keyword match against the agent-type registry (mock "intelligence"). The seam for a real LLM is one function, `factory.spec.plan_skills(goal_prompt)`.
-4. **Agent types are packages** exposing `run(input: str) -> str` plus a name, description and keywords. Adding or enhancing one touches only its own package.
+4. **Agent contract.** A2A Simple is the orchestration, routing and messaging layer. It sees an agent only as an A2A endpoint with an Agent Card. The mock agents here are plug-ins: a package exposing `run(input: str) -> str` plus a name, description and keywords. What an agent does inside is its own concern and its own README. The only agent-level behaviors the core relies on are: a stable `message_id` is idempotent, and errors are marked retryable or fatal.
 5. **LangGraph is not in the core.** The code must stay small. It can wrap one agent type later without changing anything else.
 6. **SQLite for all durable state** via the stdlib `sqlite3`. The default bus is a SQLite-backed module; Redis Streams is the optional second backend. No ORM.
 
@@ -85,9 +85,8 @@ Message states: `pending → in_flight → done | dead`. A failed attempt goes b
 | No agent matches the request | Orchestrator asks the factory to create one. If it cannot, message is `dead` with reason `no_route`. |
 | Duplicate delivery after retry | Message has a stable `message_id`. Agents and the store treat a repeated id as idempotent: the stored result is returned. Delivery is at-least-once, effects are applied once. |
 | Process killed or machine reboots | On boot: factory re-creates every agent in the `agents` table, then the bus resets `in_flight` to `pending` and subscribers resume. Nothing is lost. |
-| Queue handler agent type | Mock agent type that holds items in a durable queue table and drains them on request. It demonstrates the same guarantees at the agent-type level. |
 
-Tables: `agents(id, spec_json, port, status)`, `bus_messages(id, topic, key, payload, state, attempts, not_before, last_error, created_at, updated_at)`, `events(id, ts, kind, ref_id, body)`, `queue_items(id, queue, payload, state)`.
+Tables: `agents(id, spec_json, port, status)`, `bus_messages(id, topic, key, payload, state, attempts, not_before, last_error, created_at, updated_at)`, `events(id, ts, kind, ref_id, body)`. Agents keep their own tables (e.g. `queue_items`, `funds`); they are not core.
 
 ## External agents (outside the run path)
 
