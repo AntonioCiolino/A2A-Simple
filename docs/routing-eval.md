@@ -9,7 +9,7 @@ Goal: route more requests correctly with the Laya planner, measured on a labelle
 ## Laya's input limit
 Laya reads at most **192 tokens of question plus options**. The limit is `modern-bert.decision.max_head_tokens = 192` in `models/Laya-Q8_0.gguf`, and `fill_task_laya` in `llama.cpp/tools/server/server-decision.cpp` applies it. Each option is cut to 49 tokens. If all options together still exceed 176 tokens, they are cut evenly to 176 / n_options each. The question gets whatever is left, and at least 8 tokens. The user text (`state`) is not under this limit. Nothing reports the cut; there is no error.
 Measured with the server's `/tokenize` on the current catalog: the 8 options (7 descriptions + `none`) take 193 tokens, so the question keeps 8 tokens. C's examples in the question (299 tokens) never reach the model, so C equals B. With 5 types in round 1 the question kept about 50 tokens, which is why C helped then.
-E puts the examples where the budget is shared fairly: each option is that type's first 3 examples (about 20 tokens). As the catalog grows, each option gets 176 / n_options tokens; at 12 types that is about 2 examples per type. Past roughly 40 types an option is 4 tokens and routing by example stops working. That is the scaling limit of single-question Laya routing.
+E puts the examples where the budget is shared fairly: each option is that type's first 3 examples (about 20 tokens). As the catalog grows, each option gets 176 / n_options tokens; at 12 types that is about 2 examples per type. By the same arithmetic, past roughly 40 types an option is about 4 tokens and routing by example should stop working (an estimate; the `--pad` runs only went to 12 types). That is the scaling limit of single-question Laya routing.
 
 ## Set
 `tests/routing_eval/data.py`: 56 held-out utterances (8 per agent type, 7 types), 14 plain negatives that must route to nothing ("paint the moon", greetings, off-topic), and 11 near-miss negatives that may go to the closest agent or nowhere ("what is the price of gold", "buy me a loaf of bread", "call my mother"). `FRESH` is a second set: 15 utterances (3 for each of the 5 original types) and 5 negatives.
@@ -17,7 +17,7 @@ The held-out set shares no exact string with any `EXAMPLES` (`tests/test_routing
 The catalog is the 7 agent types in the working tree at the time of the run (`email_router` and `notifier` included; `funds` has 8 examples). Run with `uv run python -m tests.routing_eval.run [A B C C-thr D E ED]`, add `--fresh` for the second set, and `--pad N` to add N synthetic agent types. The harness needs no network; the variants need Laya on :9931.
 
 ## Result: held-out set (live Laya Q8_0, llama-server :9931, 7 types, single hop)
-Raw runner output, one run per variant:
+Raw runner output, one run per variant, is saved in `docs/routing-eval-runs/` (the `docs/*.txt` copies are gitignored). The 7-type set includes `notifier`, which is committed with the notifier agent, not with this phase:
 
 | variant | what it asks | held-out accuracy | negatives rejected | near-miss ok | median latency |
 |---|---|---|---|---|---|
@@ -72,6 +72,8 @@ Accuracy on the real types holds at 79-82% for E and ED. The rejection columns a
 | paint the moon | dead: no_route (correct) | dead: no_route (correct) |
 
 ED: 6/7. E: 7/7. Before Phase 11: 4/7.
+
+These 7 requests are mostly verbatim or near-verbatim agent `EXAMPLES` ("price of milk", "route call to sales"). They show the pipeline works end to end, not routing accuracy; the held-out tables measure that.
 
 ## Does Laya support training or an examples input? (open point 1)
 No. Checked `/Volumes/FastDisk/AI/laya/llama.cpp/tools/server` (`README.md` section "POST /v1/systemone", `server-decision.cpp`) and the logs. A request takes `state`, optional `files`/`images`, and per question `type`, `instructions` and `criteria`. The answer is read from the model's output probabilities. There is no training, tuning, few-shot or examples field, and no endpoint that changes the model. The only adapter mechanism is the generic llama.cpp `--lora` flag at server start, which needs a trained adapter and is not a Laya feature. So examples can only travel as text in `state`, `instructions` or `criteria`. Only `criteria` (the options) works at 7 types. The variant named E here is "examples as options", not training.
