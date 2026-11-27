@@ -42,7 +42,10 @@ class SqliteBus(Bus):
         db.set_state(self.conn, msg_id, "done")
 
     async def nack(self, msg_id, error, retryable=True) -> None:
-        attempts = db.get_message(self.conn, msg_id)["attempts"]
+        row = db.get_message(self.conn, msg_id)
+        if row is None:  # unknown id: nothing to retry
+            return
+        attempts = row["attempts"]
         if not retryable or attempts + 1 >= self.max_retries:
             self._dead(msg_id, error, attempts + 1)
         else:
@@ -55,6 +58,9 @@ class SqliteBus(Bus):
         db.add_event(self.conn, "dead", msg_id, {"error": error})
 
     async def replay_dead(self, msg_id) -> None:
+        row = db.get_message(self.conn, msg_id)
+        if row is None or row["state"] != "dead":  # only dead letters can be replayed
+            return
         db.set_state(self.conn, msg_id, "pending", attempts=0, not_before=0)
         db.add_event(self.conn, "replay", msg_id, {})
         self.wake.set()
@@ -99,8 +105,13 @@ class SqliteBus(Bus):
             members = [s for s in subs if s[2] == group]
             handler = members[self.rr % len(members)][1]
             self.rr += 1
+            try:
+                payload = json.loads(r["payload"])
+            except ValueError:  # unreadable row: dead-letter it instead of crashing the delivery loop
+                self._dead(r["id"], "malformed payload", r["attempts"] + 1)
+                continue
             db.set_state(self.conn, r["id"], "in_flight")
-            msg = Message(r["id"], r["topic"], r["key"], json.loads(r["payload"]), r["attempts"])
+            msg = Message(r["id"], r["topic"], r["key"], payload, r["attempts"])
             t = asyncio.create_task(self._run(handler, msg))
             self.running.add(t)
             t.add_done_callback(self.running.discard)

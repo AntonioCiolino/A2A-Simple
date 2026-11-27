@@ -94,7 +94,7 @@ def test_kill_9_mid_flight_then_restart(backend, tmp_path):
         before = terminal(conn)
         assert len(before) < len(ids), "everything finished before the kill; test did not exercise mid-flight"
         agents_before = {a["id"]: a["port"] for a in db.list_agents(conn)}
-        assert agents_before, "no agents existed at kill time"
+        assert agents_before, f"no agents existed at kill time; terminal={before}, events={[(e['kind'], e['body'][:90]) for e in db.list_events(conn, 0, 100)]}"
 
         boot()
         wait(lambda: set(ids) <= set(terminal(conn)), 60, f"all messages terminal, have {terminal(conn)}")
