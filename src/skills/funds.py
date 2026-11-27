@@ -1,0 +1,32 @@
+"""Add or remove funds on an account, persisted in the funds table."""
+import re
+
+from src.skills import SkillError
+from src.store.db import connect
+
+NAME = "funds"
+DESCRIPTION = "Add or remove funds, e.g. 'add 50 to alice' or 'remove 20 from alice'."
+KEYWORDS = ["funds", "add", "remove", "deposit", "withdraw", "balance", "account"]
+
+
+async def run(input: str) -> str:
+    text = input.lower()
+    amount = re.search(r"(\d+(?:\.\d+)?)", text)
+    if not amount:
+        raise SkillError(f"no amount in '{input}'", retryable=False)
+    amount = float(amount.group(1))
+    who = re.search(r"(?:to|from|for|account)\s+(\w+)", text)
+    account = who.group(1) if who else "default"
+    sign = -1 if re.search(r"remove|withdraw|subtract", text) else 1
+    conn = connect()
+    try:
+        row = conn.execute("SELECT balance FROM funds WHERE account=?", (account,)).fetchone()
+        balance = (row["balance"] if row else 0.0) + sign * amount
+        if balance < 0:
+            raise SkillError(f"insufficient funds in '{account}'", retryable=False)
+        conn.execute("INSERT INTO funds (account, balance) VALUES (?,?) "
+                     "ON CONFLICT(account) DO UPDATE SET balance=excluded.balance", (account, balance))
+        conn.commit()
+    finally:
+        conn.close()
+    return f"{account} balance is {balance:.2f}"
