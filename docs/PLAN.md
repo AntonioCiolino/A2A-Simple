@@ -3,57 +3,57 @@
 Checklist so nothing is lost. Each phase ends with a runnable demo step and a passing test. See `ARCHITECTURE.md` for the design.
 
 ## Decisions to confirm before coding
-- [ ] Python 3.12 via `uv` (system Python is 3.10). Assumed yes.
+- [x] Python 3.12 via `uv` (system Python is 3.10). Assumed yes.
 - [x] Bus: SQLite default, Redis Streams with persistence as the swap-in (decided).
-- [ ] `a2a-sdk` 1.x (latest is 1.3.1; 0.3.x is the older API). Phase 0 verifies the API and pins one.
-- [ ] Mock agent types (`src/agents/`) are keyword-matched, with no LLM key needed. An LLM planner is added later at one seam.
-- [ ] UI is a plain HTML page served by FastAPI (no Node build).
+- [x] `a2a-sdk` 1.x (latest is 1.3.1; 0.3.x is the older API). Phase 0 verifies the API and pins one.
+- [x] Mock agent types (`src/agents/`) are keyword-matched, with no LLM key needed. An LLM planner is added later at one seam.
+- [x] UI is a plain HTML page served by FastAPI (no Node build).
 
 ## Phase 0: spike (de-risk the SDK)
-- [ ] `uv init`, pin deps: `a2a-sdk`, `fastapi`, `uvicorn`, `httpx`, `pytest`, `pytest-asyncio`.
-- [ ] One echo agent as an A2A server, one client call, card fetched. Record exact SDK imports in `a2a_layer/`.
+- [x] `uv init`, pin deps: `a2a-sdk`, `fastapi`, `uvicorn`, `httpx`, `pytest`, `pytest-asyncio`.
+- [x] One echo agent as an A2A server, one client call, card fetched. Record exact SDK imports in `a2a_layer/`.
 - Done when: client gets an echo reply over real HTTP.
 
 ## Phase 1: store (req 5 foundation)
-- [ ] `store/schema.sql`, `store/db.py` (connect, migrate, message state transitions, events).
+- [x] `store/schema.sql`, `store/db.py` (connect, migrate, message state transitions, events).
 - Done when: tests cover state transitions and survive reopening the DB file.
 
 ## Phase 1b: message bus (req 3b)
-- [ ] `bus/bus.py`: `publish`, `subscribe` (with group), `ack`, `nack`, visibility timeout, backoff, dead-letter, `replay_dead`.
-- [ ] `bus/topics.py`: topic names as constants.
-- [ ] `bus/sqlite_bus.py` is the first implementation and the reference behavior.
+- [x] `bus/bus.py`: `publish`, `subscribe` (with group), `ack`, `nack`, visibility timeout, backoff, dead-letter, `replay_dead`.
+- [x] `bus/topics.py`: topic names as constants.
+- [x] `bus/sqlite_bus.py` is the first implementation and the reference behavior.
 - Done when: tests show publish-before-return durability, redelivery of unacked messages, dead-letter after max attempts, and recovery after reopening the DB.
 
 ## Phase 1c: Redis bus backend (swap-in)
-- [ ] `docker-compose.yml`: Redis with `--appendonly yes --appendfsync always` and a named volume.
-- [ ] `bus/redis_bus.py`: Streams and consumer groups, attempt counter, dead-letter stream, `replay_dead`.
-- [ ] `BUS_BACKEND` switch in `config.py`.
+- [x] `docker-compose.yml`: Redis with `--appendonly yes --appendfsync always` and a named volume.
+- [x] `bus/redis_bus.py`: Streams and consumer groups, attempt counter, dead-letter stream, `replay_dead`. (Redis tested via the equivalent `a2a-reboot-redis` container; compose itself failed on a port clash)
+- [x] `BUS_BACKEND` switch in `config.py`.
 - Done when: the same bus test suite passes on both backends, including `docker restart redis` mid-flight with no lost message.
 - Build this after Phase 4, so the first end-to-end demo runs on SQLite. Listed here so it is not forgotten.
 
 ## Phase 2: A2A layer and agent types (req 2, mocks)
-- [ ] `a2a_layer/server.py`: build an A2A server from `AgentSpec` plus the agent-type list.
-- [ ] `a2a_layer/client.py`: `send(agent_url, message_id, text) -> result`.
-- [ ] Agent types (one package each): `grocery_price`, `route_call`, `funds` (add/remove), `boom` (throws, retryable and fatal variants), `queue_handler`.
+- [x] `a2a_layer/server.py`: build an A2A server from `AgentSpec` plus the agent-type list.
+- [x] `a2a_layer/client.py`: `send(agent_url, message_id, text) -> result`.
+- [x] Agent types (one package each): `grocery_price`, `route_call`, `funds` (add/remove), `boom` (throws, retryable and fatal variants), `queue_handler`.
 - Done when: each agent type answers through an A2A server in a test.
 
 ## Phase 3: factory (req 4)
-- [ ] `AgentSpec`, `plan_skills(goal_prompt)`, `create_agent`, `stop_agent`, `restore_all`, health check and respawn. Subscribes `factory.create`, publishes `agent.up` / `agent.down`.
+- [x] `AgentSpec`, `plan_skills(goal_prompt)`, `create_agent`, `stop_agent`, `restore_all`, health check and respawn. Subscribes `factory.create`, publishes `agent.up` / `agent.down`.
 - Done when: "create an agent that looks up grocery prices" yields a live agent with a card listing that agent type.
 
 ## Phase 4: orchestrator (req 3, 5)
-- [ ] `router.py`: subscribe `request.new`, match to an agent by agent type, else publish `factory.create`, then publish `work.<agent>`.
-- [ ] `delivery.py`: subscribe `work.*`, send over A2A, publish `result.<task_id>`, `ack` or `nack`. Idempotent on message id. Retry, dead-letter and replay come from the bus.
+- [x] `router.py`: subscribe `request.new`, match to an agent by agent type, else publish `factory.create`, then publish `work.<agent>`.
+- [x] `delivery.py`: subscribe `work.*`, send over A2A, publish `result.<task_id>`, `ack` or `nack`. Idempotent on message id. Retry, dead-letter and replay come from the bus.
 - Done when: sad-path tests pass (error, agent down, no route, duplicate, kill and restart).
 
 ## Phase 5: UI (req 1)
-- [ ] FastAPI (publishes to and subscribes from the bus): `POST /messages`, `GET /agents`, `POST /agents`, `GET /events` (SSE), `GET /dead`, `POST /dead/{id}/replay`.
-- [ ] `static/index.html`: message box, agent list, live event log, dead letters.
+- [x] FastAPI (publishes to and subscribes from the bus): `POST /messages`, `GET /agents`, `POST /agents`, `GET /events` (SSE), `GET /dead`, `POST /dead/{id}/replay`.
+- [x] `static/index.html`: message box, agent list, live event log, dead letters.
 - Done when: the full demo script below works from the browser.
 
 ## Phase 6: reboot test and docs
-- [ ] Scripted test, run on both bus backends: submit messages, kill the process mid-flight, restart, verify all messages end `done` or `dead`, none missing.
-- [ ] `README.md`: run steps, directory tour, the demo script.
+- [x] Scripted test, run on both bus backends: submit messages, kill the process mid-flight, restart, verify all messages end `done` or `dead`, none missing.
+- [x] `README.md`: run steps, directory tour, the demo script.
 
 ## Demo script (for the crowd)
 1. Ask "price of milk". No agent exists, so the factory spawns one and the answer returns.
@@ -69,3 +69,34 @@ Checklist so nothing is lost. Each phase ends with a runnable demo step and a pa
 - Redis durability depends on `appendfsync always`. Mitigation: set in compose, and the Redis restart test proves it.
 - Keyword matching is crude. Mitigation: it is a mock; the seam for an LLM is `plan_skills`.
 - Respawn on the same port after a crash. Mitigation: ports are stored in `agents` and reassigned if busy.
+
+## Phase 7: live system graph (2D directed force graph)
+- [ ] `GET /topology` returns current nodes (ui, bus, orchestrator, factory, agent instances) and links.
+- [ ] `src/ui/static/graph.js` (D3, vendored locally, no CDN, no build): directed force layout with arrows; agents appear on `agent.up` and vanish on `agent.down`; a dot travels along an edge per message from the existing SSE events; dead letters red; respawning agent pulses.
+- [ ] Tests: topology endpoint (empty, after create, after stop, after kill), event-to-edge mapping.
+- Done when: creating an agent and sending a message is visible as a node appearing and a dot moving, on a real browser run.
+
+## Phase 8: drill into the orchestrator while it executes (LangGraph)
+- [ ] Rebuild the orchestrator flow (receive, match agent, create agent if none, deliver, result or dead) as a LangGraph inside `src/orchestrator/`. Public interface unchanged.
+- [ ] Single source of truth: the bus. One graph run handles one bus message. Checkpointer off or in-memory. Ack only after the graph finishes. Retry, backoff and dead-letter stay in the bus, never in LangGraph.
+- [ ] Publish each node start/finish as `event.orchestrator.step` on the bus. Add `draw_mermaid()` output to docs.
+- [ ] Graph UI: click the orchestrator node to expand its steps as a sub-graph; active step highlighted.
+- Done when: all existing sad-path, negative and reboot tests pass unchanged on both bus backends, the five agent types are untouched, and the sub-graph updates live during a request.
+- Later option: 3D view with `3d-force-graph` on the same `/topology` and events data.
+
+## Phase 9: external agents (separate process, outside the run path)
+- [ ] Standalone runner: `uv run python -m src.agents.external <agent_type> --port 9300` serves any existing agent type as an A2A server in its own process. Same package, no code change to the type.
+- [ ] Registration: `POST /agents/external {url}` fetches the Agent Card and stores the agent with `kind=external` and `url` in `agents`. The factory never spawns or respawns it; it only health-checks it.
+- [ ] Parking rule (decision): when an external agent is unreachable, its messages stay `pending` with a `not_before` and the attempt counter does NOT increase. They are released when the health check sees the agent up. Dead-letter happens only for fatal agent errors or a message TTL (`EXTERNAL_PARK_TTL`, default 1 hour). Managed agents keep the existing retry-then-dead rule.
+- [ ] UI: external agents drawn with a distinct border; down = grey with "DOWN"; a badge shows queue depth per agent (messages parked for it); the edge dots visibly stop, then flow again on recovery. `GET /agents` returns `kind`, `status`, `queued`.
+- [ ] Tests (both bus backends): stop the external agent, send N messages, assert queued == N and none dead; restart it, assert all N done in order, none lost, no duplicate side effects (funds applied once); restart the core while the external agent is down, then bring it up; external agent dies mid-request (at-least-once, idempotent); TTL expiry goes dead; bad URL / not an A2A card rejected with 4xx; external agent returns garbage.
+- Done when: demo step works: kill the external agent in a terminal, watch the queue badge climb in the UI, restart it, watch it drain.
+
+## Phase 10: Laya planner in the orchestrator (replaces keyword matching)
+- [ ] `src/orchestrator/planner.py`: `Planner` interface: `plan(text, agent_types) -> list[str]`. Implementations: `LayaPlanner` (default), `OpenAICompatPlanner` (optional), `StubPlanner` (tests). Chosen by `PLANNER=laya|openai|stub`.
+- [ ] `LayaPlanner`: one POST to `LAYA_URL` (default `http://127.0.0.1:9931/v1/systemone`) with `state` = user text and one `noul` question per agent type built from its `DESCRIPTION`. Wire format as in `/Volumes/FastDisk/AI/laya/gate.py`. Laya model files: `/Volumes/FastDisk/AI/laya/models/` (Q8_0 default).
+- [ ] Remove `plan_skills` keyword matching and each type's `KEYWORDS`. Router and factory use the planner output.
+- [ ] Planner unreachable: the request stays queued on the bus (parking rule), never dead for that reason alone. Planner returns no types: dead with reason `no_route`.
+- [x] Decision: single-hop routing only for now (one agent per request). Multi-step ordering ("A then B") is deferred.
+- [ ] Tests use `StubPlanner`; one integration test against a live Laya, skipped if port 9931 is down. Negative tests: Laya down, garbage JSON, timeout, empty answer.
+- Done when: the demo routes by Laya, and every existing sad-path, negative and reboot test still passes.

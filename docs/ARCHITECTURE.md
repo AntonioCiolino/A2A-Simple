@@ -89,6 +89,12 @@ Message states: `pending → in_flight → done | dead`. A failed attempt goes b
 
 Tables: `agents(id, spec_json, port, status)`, `bus_messages(id, topic, key, payload, state, attempts, not_before, last_error, created_at, updated_at)`, `events(id, ts, kind, ref_id, body)`, `queue_items(id, queue, payload, state)`.
 
+## External agents (outside the run path)
+
+An agent can run in its own process and be registered by URL. The core never starts or stops it, so stopping it proves the core is resilient. `agents.kind` is `managed` (factory-owned, respawned) or `external` (health-checked only).
+
+While an external agent is down its messages are parked on the bus: state `pending`, no attempt consumed, released on recovery. They go dead only on a fatal agent error or when the park TTL expires. The UI shows a per-agent queue depth so the backlog is visible.
+
 ## Out of scope for the first version
 
 Auth, an external broker as the default (Redis is an optional backend; NATS/Kafka are not planned), real LLM calls, multi-process agents, multi-node deployment, real grocery/telephony/payment integrations, UI styling. The UI is a plain page with a message box, an agent list, a live event log and a dead-letter list.
