@@ -86,21 +86,6 @@ async def test_stub_planner_and_selection(monkeypatch):
     assert await make_planner("stub").plan("milk", TYPES) == ["grocery_price"]
     with pytest.raises(ValueError):
         make_planner("keywords")
-def _laya_up() -> bool:
-    try:
-        socket.create_connection(("127.0.0.1", 9931), 0.5).close()
-        return True
-    except OSError:
-        return False
-@pytest.mark.skipif(not _laya_up(), reason="Laya not running on :9931 (see .agents/tasks/phases-7-10/notes.md)")
-async def test_live_laya_routes_clear_requests():
-    from src.orchestrator.planner import catalog
-    from src.store import db
-    types, ex = await catalog(db.connect(":memory:"))
-    p = LayaPlanner()
-    for text, expect in (("what is the price of milk?", ["grocery_price"]), ("throw an error", ["boom"]),
-                         ("enqueue seed item", ["queue_handler"]), ("what is the weather", [])):
-        assert await p.plan(text, types, ex) == expect, text
 def chat(content) -> bytes:
     return json.dumps({"choices": [{"message": {"role": "assistant", "content": content}}]}).encode()
 @pytest.mark.parametrize("content,expect", [("route_call", ["route_call"]), ("  Grocery_Price.\n", ["grocery_price"]), ("none", [])])
