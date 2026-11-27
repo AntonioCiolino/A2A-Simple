@@ -2,6 +2,23 @@
 
 A small Agent-to-Agent (A2A) system: a web UI, a message bus, an orchestrator, and a factory that spawns mock agents on demand. Messages survive errors and restarts. Design: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). What travels on the bus vs. over A2A, with real captured messages: [docs/A2A-AND-THE-BUS.md](docs/A2A-AND-THE-BUS.md). Diagrams: [docs/diagrams/](docs/diagrams/README.md). Checklist: [docs/PLAN.md](docs/PLAN.md).
 
+## What it looks like
+
+One request, end to end: "add 5 to tom" enters the bus, the planner picks `funds`, `funds` calls `notifier` directly over A2A, and the result returns.
+
+![Messages moving through the live system graph](docs/images/flow.gif)
+
+| Stage | Frame |
+|---|---|
+| The system at rest: producers above the bus, agents below | ![at rest](docs/images/00-system-at-rest.png) |
+| The request enters the bus | ![request](docs/images/01-request-enters-bus.png) |
+| The planner picks an agent (Laya first, OpenAI when Laya is unsure) | ![planner](docs/images/02-planner-picks-agent.png) |
+| Agent to agent: `funds` calls `notifier` over A2A, not over the bus | ![a2a](docs/images/03-agent-to-agent-funds-notifier.png) |
+| The result returns to the UI | ![result](docs/images/04-result-returns.png) |
+| No agent fits ("paint the moon"): a red dot, and the message goes to the dead letters | ![dead letter](docs/images/05-dead-letter.png) |
+
+Regenerate with the app running: `uv run --with playwright python scripts/screenshots.py` (needs ffmpeg for the GIF).
+
 ## Setup
 
 Requires [uv](https://docs.astral.sh/uv/) (Python 3.12).
