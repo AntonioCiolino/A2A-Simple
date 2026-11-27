@@ -1,0 +1,11 @@
+services:
+  redis:
+    image: redis:7-alpine
+    # appendfsync always: an acknowledged publish survives a crash (slower than the default everysec)
+    command: ["redis-server", "--appendonly", "yes", "--appendfsync", "always"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+volumes:
+  redis-data:

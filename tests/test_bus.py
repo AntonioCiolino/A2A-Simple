@@ -1,3 +1,4 @@
+import pytest
 import asyncio
 from src.store import db
 
@@ -167,3 +168,20 @@ async def test_in_flight_survives_crash(make_bus, db_path, topic):
     await bus2.start()
     await until(lambda: box.got)
     assert box.got[0].id == mid
+async def test_redis_restart_mid_flight(make_bus, topic):
+    """Restart Redis with messages delivered but unacked: AOF brings them back and they are redelivered."""
+    import os, shlex, subprocess
+    bus = make_bus()
+    if type(bus).__name__ != "RedisBus":
+        pytest.skip("redis only")
+    cmd = shlex.split(os.getenv("REDIS_RESTART_CMD", "docker compose restart redis"))
+    box = Box(bus, "none")
+    bus.subscribe(topic, box, "g")
+    await bus.start()
+    ids = {await bus.publish(topic, {"i": i}) for i in range(5)}
+    await until(lambda: len(box.got) >= 5)
+    if subprocess.run(cmd, capture_output=True).returncode != 0:
+        pytest.skip("redis restart not controllable (set REDIS_RESTART_CMD)")
+    box.got.clear()
+    box.mode = "ack"
+    await until(lambda: ids <= {m.id for m in box.got}, timeout=15)
