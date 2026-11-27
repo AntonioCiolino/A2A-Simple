@@ -14,11 +14,10 @@ from .card import make_card
 
 
 def pick_skill(skills, text: str):
-    low = text.lower()
-    for s in skills:
-        if any(k.lower() in low for k in s.KEYWORDS):
-            return s
-    return None
+    """The router already chose the agent type, so a one-skill agent runs it; several skills match by name."""
+    if len(skills) == 1:
+        return skills[0]
+    return next((s for s in skills if s.NAME in text.lower()), None)
 
 
 class SkillExecutor(AgentExecutor):

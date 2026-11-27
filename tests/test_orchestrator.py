@@ -1,20 +1,21 @@
-"""Orchestrator unit tests: routing by skill keywords and result publishing."""
+"""Orchestrator unit tests: routing by planned agent type and result publishing."""
 import json
 from src.bus import topics
 from src.bus.bus import Message
 from src.orchestrator.router import find_agent
 from src.store import db
-def test_find_agent_matches_live_agent_by_skill_keywords(conn):
+from tests.stubs import stub
+def test_find_agent_matches_live_agent_by_planned_type(conn):
     db.put_agent(conn, "g", {"skills": ["grocery_price"]}, 1, "up")
     db.put_agent(conn, "f", {"skills": ["funds"]}, 2, "down")
-    assert find_agent(conn, "price of milk") == "g"
-    assert find_agent(conn, "add funds to alice") is None  # funds agent is down
-    assert find_agent(conn, "dance") is None
+    assert find_agent(conn, ["grocery_price"]) == "g"
+    assert find_agent(conn, ["funds"]) is None  # funds agent is down
+    assert find_agent(conn, []) is None
 async def test_router_publishes_work_for_matching_agent(make_bus, conn):
     from src.orchestrator.router import Router
     bus = make_bus()
     db.put_agent(conn, "g", {"skills": ["grocery_price"]}, 1, "up")
-    Router(bus, conn).start()
+    Router(bus, conn, stub()).start()
     got = []
     async def sink(msg: Message):
         got.append(msg.payload)

@@ -18,6 +18,7 @@ from src.orchestrator.delivery import Delivery
 from src.orchestrator.router import Router
 from src.store import db
 from src.ui.app import create_app
+from tests.stubs import stub
 from tests.test_bus import Box, until
 from tests.test_sad_paths import Env, wait_for
 
@@ -247,7 +248,7 @@ async def test_agent_card_unreachable_ends_dead(env):
 @pytest.fixture
 async def fenv(db_path):
     bus = SqliteBus(db.connect(db_path), poll=0.05, backoff_base=0.05)
-    f = Factory(bus, db_path, health_interval=0.2)
+    f = Factory(bus, db_path, health_interval=0.2, planner=stub())
     await bus.start()
     yield bus, f, db_path
     await f.close()

@@ -1,6 +1,12 @@
+import json
+import os
 import uuid
 import pytest
-from src import config
+from tests.stubs import RULES
+# Deterministic routing for the whole run, including the app processes the reboot test boots (they inherit env).
+os.environ["PLANNER"] = "stub"
+os.environ["PLANNER_STUB_RULES"] = json.dumps(RULES)
+from src import config  # noqa: E402  (read after the env above)
 from src.store import db
 
 FAST = dict(max_retries=3, backoff_base=0.05, visibility_timeout=0.3, poll=0.05)

@@ -3,7 +3,6 @@ from src.agents import AgentError
 
 NAME = "route_call"
 DESCRIPTION = "Route a phone call to a destination, e.g. 'route call to sales'."
-KEYWORDS = ["route", "call", "phone", "dial", "transfer"]
 DESTINATIONS = {"sales": "+1-555-0100", "support": "+1-555-0101", "billing": "+1-555-0102"}
 
 

@@ -6,7 +6,6 @@ from src.store.db import connect
 
 NAME = "funds"
 DESCRIPTION = "Add or remove funds, e.g. 'add 50 to alice' or 'remove 20 from alice'."
-KEYWORDS = ["funds", "add", "remove", "deposit", "withdraw", "balance", "account"]
 
 
 async def run(input: str) -> str:

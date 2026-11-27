@@ -13,6 +13,7 @@ from src.orchestrator.router import Router
 from src import config
 from src.agents import all_agent_types
 from src.store import db
+from tests.stubs import stub
 def skills(*names):
     return [s for s in all_agent_types() if s.NAME in names]
 async def wait_for(cond, secs=8):
@@ -26,7 +27,7 @@ class Env:
         self.db_path = db_path
         self.conn = db.connect(db_path)
         self.bus = SqliteBus(db.connect(db_path), max_retries=3, backoff_base=0.05, visibility_timeout=5, poll=0.05)
-        Router(self.bus, self.conn).start()
+        Router(self.bus, self.conn, stub()).start()
         Delivery(self.bus, self.conn, timeout=2).start()
         self.servers = []
     async def start_agent(self, agent_id, names, port=0):

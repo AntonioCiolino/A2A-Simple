@@ -3,7 +3,6 @@ from src.agents import AgentError
 
 NAME = "boom"
 DESCRIPTION = "Throws an error. 'retry' fails retryably, 'flaky' fails twice then succeeds, else fatal."
-KEYWORDS = ["boom", "error", "fail", "throw", "retry", "flaky"]
 FLAKY_FAILURES = 2
 _flaky_seen: dict[str, int] = {}
 

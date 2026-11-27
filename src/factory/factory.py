@@ -11,11 +11,13 @@ from src.bus import topics
 from src.bus.bus import Bus, Message
 from src.agents import all_agent_types
 from src.store import db
-from .spec import AgentSpec, plan_skills
+from src.orchestrator.planner import agent_types, make_planner
+from .spec import AgentSpec
 HOST = "127.0.0.1"
 class Factory:
-    def __init__(self, bus: Bus, db_path: str | None = None, health_interval: float = 5.0):
+    def __init__(self, bus: Bus, db_path: str | None = None, health_interval: float = 5.0, planner=None):
         self.bus, self.db_path, self.health_interval = bus, db_path, health_interval
+        self.planner = planner or make_planner()
         self.conn = db.connect(db_path)
         self.live: dict[str, tuple[uvicorn.Server, asyncio.Task]] = {}
         self._health: asyncio.Task | None = None
@@ -31,7 +33,7 @@ class Factory:
             await self._shutdown(agent_id)
     # --- public API ---
     async def create_agent(self, goal_prompt: str, skills: list[str] | None = None, name: str | None = None) -> dict | None:
-        skills = plan_skills(goal_prompt) if skills is None else skills
+        skills = await self.planner.plan(goal_prompt, agent_types()) if skills is None else skills
         if not skills:
             return None
         agent_id = f"{skills[0]}-{uuid.uuid4().hex[:6]}"
@@ -129,7 +131,8 @@ class Factory:
                 db.add_event(self.conn, "factory.health_error", None, str(e))
     async def _on_create(self, msg: Message) -> None:
         try:
-            await self.create_agent(msg.payload["goal_prompt"])  # None (no skill matches): publish nothing, just ack
+            # the router sends the type it already planned; None (no type fits): publish nothing, just ack
+            await self.create_agent(msg.payload["goal_prompt"], msg.payload.get("skills"))
         except Exception as e:
             await self.bus.nack(msg.id, str(e), True)
             return

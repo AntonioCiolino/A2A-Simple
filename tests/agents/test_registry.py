@@ -20,6 +20,6 @@ def test_registry_finds_all_five():
     names = {s.NAME for s in all_agent_types()}
     assert {"grocery_price", "route_call", "funds", "boom", "queue_handler"} <= names
 
-def test_keyword_matching():
-    hits = [s.NAME for s in all_agent_types() if any(k in "price of milk" for k in s.KEYWORDS)]
-    assert hits == ["grocery_price"]
+def test_types_describe_themselves_and_have_no_keywords():
+    for s in all_agent_types():
+        assert s.DESCRIPTION and not hasattr(s, "KEYWORDS")

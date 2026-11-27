@@ -6,7 +6,6 @@ from src.store.db import connect
 
 NAME = "queue_handler"
 DESCRIPTION = "Durable queue: 'enqueue <item>' stores it, 'drain' returns and clears all items."
-KEYWORDS = ["queue", "enqueue", "drain", "dequeue", "hold"]
 QUEUE = "default"
 
 

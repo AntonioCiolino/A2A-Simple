@@ -1,29 +1,48 @@
-"""Router: request.new -> work.<agent_id>, or ask the factory for a new agent and wait for it."""
+"""Router: request.new -> work.<agent_id>, or ask the factory for a new agent and wait for it.
+One LangGraph run per message: receive -> plan -> match -> dispatch | create_agent."""
 import json
+import time
+from src import config
 from src.bus import topics
 from src.bus.bus import Bus, Message
-from src.factory.spec import plan_skills
 from src.store import db
-def find_agent(conn, text: str) -> str | None:
-    """Id of the first live agent that has a skill the request needs (None if no match)."""
-    wanted = set(plan_skills(text))
+from . import graph as g
+from .planner import PlannerUnavailable, agent_types, make_planner
+def find_agent(conn, wanted: list[str]) -> str | None:
+    """Id of the first live agent that serves one of the wanted agent types (None if none)."""
     for row in db.list_agents(conn):
-        if row["status"] != "down" and wanted & set(json.loads(row["spec_json"]).get("skills", [])):
+        if row["status"] != "down" and set(wanted) & set(json.loads(row["spec_json"]).get("skills", [])):
             return row["id"]
     return None
 class Router:
-    def __init__(self, bus: Bus, conn):
-        self.bus, self.conn = bus, conn
+    def __init__(self, bus: Bus, conn, planner=None):
+        self.bus, self.conn, self.planner = bus, conn, planner or make_planner()
+        nodes = {"receive": self.receive, "plan": self.plan, "match": self.match,
+                 "dispatch": self.dispatch, "create_agent": self.create_agent}
+        self.graph = g.build(bus, nodes, [("receive", "plan"), ("dispatch", g.END), ("create_agent", g.END)], {
+            "plan": (lambda s: g.END if "action" in s else "match", ["match", g.END]),
+            "match": (lambda s: "dispatch" if s["agent_id"] else "create_agent", ["dispatch", "create_agent"]),
+        })
     def start(self) -> None:
         self.bus.subscribe(topics.REQUEST_NEW, self.handle, "router")
     async def handle(self, msg: Message) -> None:
-        mid, text = msg.payload["message_id"], msg.payload["text"]
-        agent_id = find_agent(self.conn, text)
-        if agent_id:
-            await self.bus.publish(topics.work(agent_id), {"message_id": mid, "task_id": mid, "text": text}, key=mid)
-            await self.bus.ack(msg.id)
-            return
-        if msg.attempts == 0:  # ask once; later redeliveries only wait for agent.up (a row in agents)
-            await self.bus.publish(topics.FACTORY_CREATE, {"goal_prompt": text, "request_id": mid}, key=mid)
+        await g.run(self.bus, self.graph, msg)
+    async def receive(self, s):
+        return {"mid": s["msg"].payload["message_id"], "text": s["msg"].payload["text"]}
+    async def plan(self, s):
+        try:
+            types = await self.planner.plan(s["text"], agent_types())
+        except PlannerUnavailable as e:  # stay queued on the bus, no attempt consumed
+            db.add_event(self.conn, "planner_unavailable", s["msg"].id, {"error": str(e)})
+            return {"action": ("park", time.time() + config.PLANNER_PARK_RETRY, f"planner unavailable: {e}")}
+        return {"types": types} if types else {"action": ("nack", "no_route", False)}
+    async def match(self, s):
+        return {"agent_id": find_agent(self.conn, s["types"])}
+    async def dispatch(self, s):
+        await self.bus.publish(topics.work(s["agent_id"]), {"message_id": s["mid"], "task_id": s["mid"], "text": s["text"]}, key=s["mid"])
+        return {"action": ("ack",)}
+    async def create_agent(self, s):
+        if s["msg"].attempts == 0:  # ask once; later redeliveries only wait for agent.up (a row in agents)
+            await self.bus.publish(topics.FACTORY_CREATE, {"goal_prompt": s["text"], "request_id": s["mid"], "skills": s["types"]}, key=s["mid"])
         # Redelivered with backoff. If the factory never delivers a matching agent the bus dead-letters it.
-        await self.bus.nack(msg.id, "no_route", retryable=True)
+        return {"action": ("nack", "no_route", True)}

@@ -5,7 +5,7 @@ from src.a2a_layer.client import send
 from src.bus import topics
 from src.bus.sqlite_bus import SqliteBus
 from src.factory.factory import Factory
-from src.factory.spec import plan_skills
+from tests.stubs import stub
 from src.store import db
 async def card(url):
     async with httpx.AsyncClient() as http:
@@ -19,14 +19,19 @@ async def until(pred, t=5):
 @pytest.fixture
 async def env(db_path):
     bus = SqliteBus(db.connect(db_path), poll=0.05, backoff_base=0.05)
-    f = Factory(bus, db_path, health_interval=0.2)
+    f = Factory(bus, db_path, health_interval=0.2, planner=stub())
     await bus.start()
     yield bus, f, db_path
     await f.close()
     await bus.close()
-def test_plan_skills():
-    assert plan_skills("create an agent that looks up grocery prices") == ["grocery_price"]
-    assert plan_skills("zzz qqq") == []
+async def test_create_uses_the_planner_unless_skills_are_given(env):
+    bus, f, _ = env
+    class Boom:
+        async def plan(self, text, types):
+            raise AssertionError("planner must not be called")
+    f.planner = Boom()
+    info = await f.create_agent("anything", skills=["grocery_price"])
+    assert info["skills"] == ["grocery_price"]
 async def test_factory_create_message(env):
     bus, f, _ = env
     ups = []
@@ -52,7 +57,7 @@ async def test_restore_all_after_reopen(env):
     info = await f.create_agent("grocery prices")
     await f.close()
     bus2 = SqliteBus(db.connect(db_path))
-    f2 = Factory(bus2, db_path)
+    f2 = Factory(bus2, db_path, planner=stub())
     try:
         [back] = await f2.restore_all()
         assert back["agent_id"] == info["agent_id"]
