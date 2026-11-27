@@ -26,3 +26,10 @@ def make_card(spec, skills, url: str) -> AgentCard:
                             examples=list(getattr(s, "EXAMPLES", [])))
                 for s in skills],
     )
+
+
+def card_json(agent_type, url: str = "") -> dict:
+    """The Agent Card of one agent type as JSON (the same shape /.well-known/agent-card.json serves), built from its code."""
+    from types import SimpleNamespace
+    from google.protobuf.json_format import MessageToDict
+    return MessageToDict(make_card(SimpleNamespace(name=agent_type.NAME, goal_prompt=agent_type.DESCRIPTION), [agent_type], url))

@@ -12,6 +12,11 @@
   - Stop: only a process the core launched (pidfile present and still a `src.agents.external` process); SIGTERM the group, SIGKILL after 5 s. A CLI-started agent gets 409. Stop on an already stopped agent succeeds.
   - Delete: stop it if the core launched it, then remove the row.
 
+## Catalog vs registry
+
+- `GET /catalog` enumerates what **could** run: every agent type in the code, with the card built from the code and every instance (up or down). The UI's two launchers (Start a core agent, Launch an add-on) and the All agent types list come from it.
+- `GET /registry` lists what **is** running and reachable: live cards read over HTTP, for agents to discover each other.
+
 ## Registry
 
 `GET /registry` reads the card of every agent marked up from its own `/.well-known/agent-card.json` (1 s timeout, concurrently), drops unreachable ones, and filters by `skill` (skill id) or `tag` (skill tags). It returns `{"agents": [card, ...]}`, standard Agent Cards, so a caller needs nothing but A2A to use the result.

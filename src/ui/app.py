@@ -8,7 +8,8 @@ from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel
 from src.bus import topics
 from src.bus.bus import Bus
-from src.agents import launchable_agent_types
+from src.a2a_layer.card import card_json
+from src.agents import all_agent_types, home, launchable_agent_types
 from src.store import db
 from src.ui import external, registry, topology
 
@@ -21,7 +22,8 @@ class Text(BaseModel):
 
 
 class Goal(BaseModel):
-    goal_prompt: str
+    goal_prompt: str = ""
+    type: str | None = None  # start this core agent type directly (the Start a core agent launcher) instead of planning from a goal
 
 
 def consume_results(bus: Bus) -> None:
@@ -70,9 +72,41 @@ def create_app(bus: Bus, conn=None) -> FastAPI:
 
     @app.post("/agents")
     async def create_agent(body: Goal):
+        """Start a core agent: by `type` (always starts one), or by `goal_prompt` (planned; reuses a live agent of that type)."""
+        internal = {t.NAME: t for t in all_agent_types()}
+        if body.type is not None and body.type not in internal:
+            raise HTTPException(400, f"unknown core agent type '{body.type}' (add-ons are launched with /agents/external/launch)")
+        if body.type is None and not body.goal_prompt.strip():
+            raise HTTPException(400, "give a type or a goal_prompt")
         request_id = uuid.uuid4().hex
-        await bus.publish(topics.FACTORY_CREATE, {"goal_prompt": body.goal_prompt, "request_id": request_id})
+        payload = {"goal_prompt": body.goal_prompt or internal[body.type].DESCRIPTION, "request_id": request_id}
+        await bus.publish(topics.FACTORY_CREATE, payload | ({"skills": [body.type]} if body.type else {}))
         return {"request_id": request_id}
+
+    @app.delete("/agents/{agent_id}")
+    async def delete_agent(agent_id: str):
+        """Delete a core (managed) agent: the factory stops it and removes it. Add-ons use DELETE /agents/external/{id}."""
+        row = db.get_agent(conn, agent_id)
+        if not row or row["kind"] == "external":
+            raise HTTPException(404, "no such core agent")
+        request_id = uuid.uuid4().hex
+        await bus.publish(topics.FACTORY_DELETE, {"agent_id": agent_id, "request_id": request_id})
+        return {"agent_id": agent_id, "request_id": request_id, "note": "deleting"}
+
+    @app.get("/catalog")
+    async def catalog():
+        """Every agent type the system has, running or not: core types (started by the factory) and add-ons (own
+        process), each with its Agent Card (built from the code) and its instances, up or down."""
+        rows = await agents()
+        out = []
+        for t in sorted(launchable_agent_types(), key=lambda t: (home(t), t.NAME)):
+            out.append({"name": t.NAME, "home": "core" if home(t) == "internal" else "add-on",
+                        "description": t.DESCRIPTION, "tags": list(getattr(t, "TAGS", [])), "examples": list(t.EXAMPLES),
+                        "autostart": bool(getattr(t, "AUTOSTART", False)),
+                        "card": card_json(t),
+                        "instances": [{k: r[k] for k in ("id", "kind", "status", "port", "url", "queued")}
+                                      for r in rows if r["type"] == t.NAME]})
+        return {"types": out}
 
     @app.get("/events")
     async def events(once: bool = False, since: int = 0, last_event_id: int | None = Header(None)):

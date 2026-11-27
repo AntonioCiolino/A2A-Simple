@@ -18,7 +18,9 @@ The HTTP and browser side of the core: a thin FastAPI app over the bus and the s
 | `POST /messages {text, reply_to?}` | Publish `request.new`; `reply_to` answers an agent's question. Returns `{message_id}`. |
 | `GET /results/{message_id}` | Stored result, if any. |
 | `GET /agents` | Agents with `kind`, `status`, `url`/`port` and `queued` work. |
-| `POST /agents {goal_prompt}` | Publish `factory.create`. |
+| `POST /agents {type}` or `{goal_prompt}` | Start a core agent: by type (always starts one), or planned from a goal (reuses a live agent of that type). Publishes `factory.create`. |
+| `DELETE /agents/{id}` | Delete a core agent: publishes `factory.delete`; the factory stops and removes it. |
+| `GET /catalog` | Every agent type, running or not: home (`core` / `add-on`), description, tags, examples, Agent Card, and its instances (up or down). Fills both launchers. |
 | `GET /events?since=N` | SSE tail of the `events` table (resumes with `Last-Event-ID`). |
 | `GET /dead`, `GET /dead/{id}/trace`, `POST /dead/{id}/replay`, `DELETE /dead/{id}` | Dead letters. |
 | `POST /agents/external {url}` | Register a running agent by its Agent Card. |

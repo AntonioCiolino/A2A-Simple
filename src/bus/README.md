@@ -29,6 +29,7 @@ Handlers receive a `Message(id, topic, key, payload, attempts, created_at)` and 
 | `request.new` | `{message_id, text, reply_to?}` | UI -> `router` |
 | `work.<agent_id>` | `{message_id, task_id, text, a2a_task_id?, a2a_context_id?}` | router -> `delivery` |
 | `factory.create` | `{goal_prompt, request_id, skills?}` | router, UI -> `factory` |
+| `factory.delete` | `{agent_id, request_id}` | UI -> `factory` |
 | `result.<task_id>` | `{message_id, status, text}` | delivery -> `ui` |
 | `agent.up`, `agent.down` | `{agent_id, ...}` | factory |
 | `event.orchestrator.step` | `{node, phase, message_id}` | orchestrator graphs |

@@ -10,7 +10,8 @@
    - Managed agents marked `up` whose card does not answer are respawned (`agent.down` with `health check failed`, then `agent.up`).
    - External agents are only probed: card answers -> `up` and `agent.up`; no answer -> `down` and `agent.down` (`external agent unreachable`). Their parked work is retried by delivery, not here.
    - Errors in the loop are recorded as `factory.health_error` events and the loop continues.
-6. **`factory.create` consumer.** Records every outcome as an event: `create_done`, `create_reused` (UI goal and a live agent of that type exists) or `create_failed` (no internal type fits). An exception nacks the message as retryable.
+6. **Delete.** `factory.delete` (from `DELETE /agents/{id}`): mark the row down first (so the health loop does not respawn it), stop the server, remove the row, record `agent_deleted` and publish `agent.down`. Work still queued for it dead-letters as `unknown agent`. A core type with `AUTOSTART` returns at the next boot.
+7. **`factory.create` consumer.** Records every outcome as an event: `create_done`, `create_reused` (UI goal and a live agent of that type exists) or `create_failed` (no internal type fits). An exception nacks the message as retryable.
 
 ## Managed vs external
 

@@ -95,3 +95,25 @@ async def test_ui_consumes_results_so_they_do_not_stay_pending(client):
     await bus.start()
     mid = await bus.publish("result.t1", {"message_id": "m1", "status": "done", "text": "cheese costs $4.75"})
     await until(lambda: db.get_message(bus.conn, mid)["state"] == "done")
+async def test_catalog_enumerates_every_type_with_card_and_instances(client):
+    db.put_agent(client.bus.conn, "grocery_price-1", {"skills": ["grocery_price"]}, 9100, "up")
+    db.put_agent(client.bus.conn, "ext-d20-1", {"skills": ["d20"]}, 9310, "down", "external", "http://127.0.0.1:9310")
+    types = {t["name"]: t for t in (await client.get("/catalog")).json()["types"]}
+    assert {"grocery_price", "route_call", "funds", "queue_handler", "boom", "email_router", "d20"} <= set(types)
+    assert types["d20"]["home"] == "add-on" and types["email_router"]["home"] == "core" and types["email_router"]["autostart"]
+    assert types["email_router"]["tags"] == ["email"] and "email" in types["email_router"]["card"]["skills"][0]["tags"]
+    assert [i["id"] for i in types["grocery_price"]["instances"]] == ["grocery_price-1"]
+    assert types["d20"]["instances"][0]["status"] == "down"  # down instances are listed too
+    assert types["funds"]["instances"] == []                  # a type with no instance is still enumerated
+async def test_start_core_agent_by_type_and_reject_add_ons(client):
+    r = (await client.post("/agents", json={"type": "funds"})).json()
+    m = [x for x in db.list_messages(client.bus.conn) if x["topic"] == "factory.create"][-1]
+    assert json.loads(m["payload"])["skills"] == ["funds"] and json.loads(m["payload"])["request_id"] == r["request_id"]
+    assert (await client.post("/agents", json={"type": "d20"})).status_code == 400   # add-ons go through launch
+    assert (await client.post("/agents", json={})).status_code == 400
+async def test_delete_core_agent_goes_to_the_factory(client):
+    db.put_agent(client.bus.conn, "funds-1", {"skills": ["funds"]}, 9100, "up")
+    db.put_agent(client.bus.conn, "ext-1", {"skills": ["d20"]}, 9310, "up", "external", "http://127.0.0.1:9310")
+    assert (await client.delete("/agents/funds-1")).json()["note"] == "deleting"
+    assert [json.loads(m["payload"])["agent_id"] for m in db.list_messages(client.bus.conn) if m["topic"] == "factory.delete"] == ["funds-1"]
+    assert (await client.delete("/agents/ext-1")).status_code == 404 and (await client.delete("/agents/nope")).status_code == 404

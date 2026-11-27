@@ -21,6 +21,11 @@ Each agent type is its own small project: one folder with its code, its tests an
 
 `tests/agents/test_registry.py` fails if a folder is missing any of these.
 
+## Enumerating and starting agents
+
+- `GET /catalog` lists every agent type (core and add-on), running or not, with its card and its instances.
+- UI, Agents panel: **Start a core agent** (core types, started by the factory inside the core; or plan one from a goal) and **Launch an add-on** (add-on types, started as their own process on a port). Core agents and add-ons can both be deleted.
+
 ## Discovery
 
 - An add-on started with `uv run python -m src.agents.external <type> --port N` registers itself with the core (`POST $CORE_URL/agents/external`), retrying for about a minute while the core is down. `--no-register` or `A2A_REGISTER=0` skips it.

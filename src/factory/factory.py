@@ -28,6 +28,7 @@ class Factory:
         if self.autostart:
             await self.start_core()
         self.bus.subscribe(topics.FACTORY_CREATE, self._on_create, "factory")
+        self.bus.subscribe(topics.FACTORY_DELETE, self._on_delete, "factory")
         self._health = asyncio.create_task(self._health_loop())
     async def close(self) -> None:
         if self._health:
@@ -59,6 +60,18 @@ class Factory:
         await self._shutdown(agent_id)
         db.set_agent_status(self.conn, agent_id, "down")
         await self.bus.publish(topics.AGENT_DOWN, {"agent_id": agent_id, "reason": reason})
+    async def delete_agent(self, agent_id: str) -> bool:
+        """Stop a managed agent and remove its row. Work still queued for it dead-letters ("unknown agent") after the
+        normal retries. A core type with AUTOSTART comes back at the next boot. False when there is no such managed agent."""
+        if not db.get_agent(self.conn, agent_id) or self._external(agent_id):
+            return False
+        db.set_agent_status(self.conn, agent_id, "down")  # first: the health loop must not respawn it while it stops
+        await self._shutdown(agent_id)
+        db.delete_agent(self.conn, agent_id)
+        db.add_event(self.conn, "agent_deleted", agent_id, {"agent_id": agent_id, "kind": "managed"})
+        await self.bus.publish(topics.AGENT_DOWN, {"agent_id": agent_id, "reason": "deleted"})
+        return True
+
     async def respawn(self, agent_id: str) -> dict:
         if self._external(agent_id):
             raise ValueError(f"{agent_id} is external: it runs in its own process")
@@ -154,6 +167,13 @@ class Factory:
                 await self.health_check()
             except Exception as e:
                 db.add_event(self.conn, "factory.health_error", None, str(e))
+    async def _on_delete(self, msg: Message) -> None:
+        """factory.delete from the UI. The outcome is an event (agent_deleted, or delete_failed) the UI shows."""
+        p = msg.payload
+        if not await self.delete_agent(p["agent_id"]):
+            db.add_event(self.conn, "delete_failed", p.get("request_id"), {"agent_id": p["agent_id"], "reason": "no such core agent"})
+        await self.bus.ack(msg.id)
+
     async def _on_create(self, msg: Message) -> None:
         """factory.create. From the router it carries the planned type (no agent of it is running). From the UI it
         carries only a goal: plan it, and reuse a live agent of that type instead of starting a second one.

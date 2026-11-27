@@ -145,6 +145,7 @@ How each side finds the other, using the A2A discovery patterns:
 | Anyone -> one agent | Its Agent Card at `/.well-known/agent-card.json` (well-known URI). |
 | Core -> add-ons | Add-ons register themselves on start: `POST $CORE_URL/agents/external {"url": ...}` (`src/agents/external/__main__.py`). The UI's Launch does the same. |
 | Agent -> agent | The core's registry: `GET /registry?tag=<capability>` or `?skill=<id>` returns the live Agent Cards (`src/ui/registry.py`). Agents declare capability tags with `TAGS` in `agent.py`. |
+| Operator -> every agent type | `GET /catalog`: all types, running or not, with cards and instances (the UI's launchers use it). |
 | Router -> right agent | The planner reads every card's description and examples (`src/orchestrator/planner/cards.py`). |
 
 ## Try it

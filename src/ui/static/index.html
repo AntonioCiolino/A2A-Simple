@@ -90,11 +90,13 @@
   <aside id="panel">
   <section class="pv" id="v-agents"><h2 style="display:flex;justify-content:space-between;align-items:center">Agents <button class="ghost" onclick="loadAgents()">Refresh</button></h2>
     <div id="agentlist"></div>
-    <div class="sect">Create a core agent</div>
-    <div class="form"><input id="goal" placeholder="goal, e.g. look up grocery prices"><button onclick="mk()">Create</button></div>
-    <div class="sect">Launch an add-on</div>
+    <div class="sect">Start a core agent <span class="muted" style="text-transform:none;letter-spacing:0">in the core, by the factory</span></div>
+    <div class="form"><select id="ctype"></select><button onclick="startCore()">Start</button></div>
+    <div class="form" style="margin-top:6px"><input id="goal" placeholder="or describe a goal, e.g. look up grocery prices"><button class="ghost" onclick="mk()">Plan</button></div>
+    <div class="sect">Launch an add-on <span class="muted" style="text-transform:none;letter-spacing:0">its own process</span></div>
     <div class="form launch"><select id="xtype"></select><input id="xport" type="number" value="9300" title="port"><button onclick="launch()">Launch</button></div>
     <p id="xmsg" class="hint"></p>
+    <div id="typelist"></div>
   </section>
   <section class="pv" id="v-events"><h2>Live events</h2><pre id="log"></pre></section>
   <section class="pv" id="v-dead"><h2>Dead letters</h2><div class="row"><button class="ghost" onclick="delAllDead()">Delete all</button> <span id="deadmsg" class="muted"></span></div><ul id="deadlist"></ul></section>
@@ -161,15 +163,16 @@ async function mk() {
   creating[r.request_id] = goal; $('xmsg').textContent = 'creating an agent for "' + goal + '"\u2026';
 }
 function onCreate(e) {
+  if (['agent_deleted', 'delete_failed'].includes(e.kind)) { $('xmsg').textContent = (e.kind === 'agent_deleted' ? 'deleted ' : 'not deleted: ') + (e.ref_id || ''); loadAgents(); loadCatalog(); window.graph && graph.refresh(); return; }
   if (!creating[e.ref_id] || !['create_done', 'create_reused', 'create_failed'].includes(e.kind)) return;
   let b = e.body; try { b = typeof b === 'string' ? JSON.parse(b) : b; } catch (x) { b = {}; }
   $('xmsg').textContent = e.kind === 'create_done' ? `started ${b.agent_id} (${b.type})`
     : e.kind === 'create_reused' ? `${b.agent_id} (${b.type}) is already running; reusing it` : 'not created: ' + b.reason;
-  delete creating[e.ref_id]; loadAgents();
+  delete creating[e.ref_id]; loadAgents(); loadCatalog();
 }
 async function launch() {
   const r = await fetch('/agents/external/launch', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({type: $('xtype').value, port: +$('xport').value})});
-  $('xmsg').textContent = r.ok ? 'launched' : (await r.json()).detail; if (r.ok) $('xport').value = +$('xport').value + 1; loadAgents(); window.graph && graph.refresh();
+  $('xmsg').textContent = r.ok ? 'launched' : (await r.json()).detail; if (r.ok) $('xport').value = +$('xport').value + 1; loadAgents(); loadCatalog(); window.graph && graph.refresh();
 }
 async function relaunch(type, port) {  // a down add-on: start it again on its own port
   $('xtype').value = type; $('xport').value = port; launch();
@@ -177,17 +180,41 @@ async function relaunch(type, port) {  // a down add-on: start it again on its o
 async function del(id) {
   if (!confirm('Delete external agent ' + id + '? Messages still queued for it will become dead letters.')) return;
   const r = await fetch('/agents/external/' + id, {method: 'DELETE'}); const j = await r.json();
-  $('xmsg').textContent = r.ok ? j.note : j.detail; loadAgents(); window.graph && graph.refresh();
+  $('xmsg').textContent = r.ok ? j.note : j.detail; loadAgents(); loadCatalog(); window.graph && graph.refresh();
+}
+async function delCore(id) {
+  if (!confirm('Delete core agent ' + id + '? The factory stops it; work still queued for it becomes dead letters.')) return;
+  const r = await fetch('/agents/' + id, {method: 'DELETE'}); const j = await r.json();
+  $('xmsg').textContent = r.ok ? 'deleting ' + id + '\u2026' : j.detail;
+}
+async function startCore() {
+  const r = await fetch('/agents', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({type: $('ctype').value})});
+  const j = await r.json(); if (!r.ok) { $('xmsg').textContent = j.detail; return; }
+  creating[j.request_id] = $('ctype').value; $('xmsg').textContent = 'starting ' + $('ctype').value + '\u2026';
+}
+// Every agent type the system has (GET /catalog), running or not; it also fills both launchers.
+async function loadCatalog() {
+  const types = (await (await fetch('/catalog')).json()).types;
+  const opts = h => types.filter(t => t.home === h).map(t => `<option value="${esc(t.name)}">${esc(t.name)}</option>`).join('');
+  const keep = (id, html) => { const v = $(id).value; $(id).innerHTML = html; if (v) $(id).value = v; };
+  keep('ctype', opts('core')); keep('xtype', opts('add-on'));
+  $('typelist').innerHTML = `<div class="sect"><span>All agent types</span><span>${types.length}</span></div>` + types.map(t => {
+    const up = t.instances.filter(i => i.status === 'up').length;
+    return `<div class="agent"><div class="name"><span class="dot${up ? '' : ' down'}"></span>${esc(t.name)}</div>
+      <span class="pill${t.home === 'add-on' ? ' ext' : ''}">${esc(t.home)}${t.autostart ? ' \u00b7 boot' : ''}</span>
+      <div class="desc">${esc(t.description)}</div>
+      <div class="meta">${up} up / ${t.instances.length} instances${t.tags.length ? ' \u00b7 tags ' + esc(t.tags.join(', ')) : ''}</div></div>`;
+  }).join('');
 }
 async function stop(id) {
   const r = await fetch('/agents/external/' + id + '/stop', {method: 'POST'});
-  const j = await r.json(); $('xmsg').textContent = r.ok ? (j.note || 'stopped') : j.detail; loadAgents(); window.graph && graph.refresh();
+  const j = await r.json(); $('xmsg').textContent = r.ok ? (j.note || 'stopped') : j.detail; loadAgents(); loadCatalog(); window.graph && graph.refresh();
 }
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 function agentCard(x) {
   const ext = x.kind === 'external', down = x.status === 'down';
   const where = ext ? x.url : 'port ' + (x.port ?? '-');
-  const acts = !ext ? '' : (down ? `<button data-act="relaunch" data-type="${esc(x.type)}" data-port="${esc(x.port)}">Launch</button>`
+  const acts = !ext ? `<button class="ghost" data-act="delcore" data-id="${esc(x.id)}">Delete</button>` : (down ? `<button data-act="relaunch" data-type="${esc(x.type)}" data-port="${esc(x.port)}">Launch</button>`
                                   : `<button class="ghost" data-act="stop" data-id="${esc(x.id)}">Stop</button>`)
                          + `<button class="ghost" data-act="del" data-id="${esc(x.id)}">Delete</button>`;
   return `<div class="agent" title="${esc(x.id)}">
@@ -207,6 +234,7 @@ $('agentlist').addEventListener('click', e => {  // buttons carry data-*; no age
   const b = e.target.closest('button[data-act]'); if (!b) return;
   if (b.dataset.act === 'stop') stop(b.dataset.id);
   if (b.dataset.act === 'del') del(b.dataset.id);
+  if (b.dataset.act === 'delcore') delCore(b.dataset.id);
   if (b.dataset.act === 'relaunch') relaunch(b.dataset.type, +b.dataset.port);
 });
 async function loadDead() {
@@ -267,7 +295,5 @@ es.onmessage = m => {
   if (e.ts * 1000 > loadedAt - 1500) window.graph && graph.onEvent(e);  // do not animate history replayed on page load
   loadAgents();
 };
-fetch('/agents/types?detail=true').then(r => r.json()).then(t => $('xtype').innerHTML =  // add-ons only: core agents are the factory's
-  t.filter(x => x.home === 'external').map(x => `<option value="${esc(x.name)}">${esc(x.name)}</option>`).join(''));
-loadAgents(); loadDead();
+loadAgents(); loadDead(); loadCatalog();
 </script></body></html>

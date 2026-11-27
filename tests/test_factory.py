@@ -131,3 +131,17 @@ async def test_core_agents_start_at_boot_once(db_path):
     finally:
         await f.close()
         await bus.close()
+async def test_delete_stops_and_removes_a_core_agent(env):
+    bus, f, db_path = env
+    await f.start()  # subscribes factory.delete
+    info = await f.create_agent("x", ["grocery_price"])
+    url = info["url"]
+    await bus.publish(topics.FACTORY_DELETE, {"agent_id": info["agent_id"], "request_id": "r1"})
+    for _ in range(100):
+        if db.get_agent(f.conn, info["agent_id"]) is None:
+            break
+        await asyncio.sleep(0.05)
+    assert db.get_agent(f.conn, info["agent_id"]) is None and info["agent_id"] not in f.live
+    status, _, _ = await send(url, "m1", "price of milk")
+    assert status == "unreachable"  # the server is gone
+    assert await f.delete_agent("nope") is False
