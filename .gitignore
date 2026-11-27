@@ -4,3 +4,7 @@ __pycache__
 .agents/
 .pytest_cache
 runtime/
+.env
+.DS_Store
+*.db-wal
+*.db-shm

@@ -136,3 +136,35 @@ async def test_messages_queue_while_stopped_and_drain_after_relaunch(L):
             break
         await asyncio.sleep(0.05)
     assert await L.bus.queued(topics.work(aid)) == 0
+async def test_stop_when_already_stopped_is_a_noop(L):
+    aid = (await L.launch()).json()["agent_id"]
+    first = await L.http.post(f"/agents/external/{aid}/stop")
+    second = await L.http.post(f"/agents/external/{aid}/stop")  # nothing on the port any more
+    assert first.status_code == 200 and second.status_code == 200 and second.json()["note"] == "already stopped"
+    assert L.rows()[0]["status"] == "down"
+async def test_delete_launched_agent_stops_it_and_forgets_it(L):
+    aid = (await L.launch()).json()["agent_id"]
+    pid = L.pid(L.port)
+    r = await L.http.delete(f"/agents/external/{aid}")
+    assert r.status_code == 200 and r.json()["note"] == "stopped and deleted"
+    assert L.rows() == [] and not external.ours(pid) and not list(external.runtime().glob("*.pid"))
+    assert (await L.http.delete(f"/agents/external/{aid}")).status_code == 404
+async def test_delete_cli_agent_deregisters_and_leaves_it_running(L):
+    p = Proc(L.db_path)
+    L.procs.append(p)
+    await p.start()
+    aid = (await L.http.post("/agents/external", json={"url": p.url})).json()["agent_id"]
+    r = await L.http.delete(f"/agents/external/{aid}")
+    assert r.status_code == 200 and "still running" in r.json()["note"] and L.rows() == []
+    assert p.p.poll() is None
+async def test_delete_turns_queued_messages_into_dead_letters(L):
+    aid = (await L.launch()).json()["agent_id"]
+    await L.http.post(f"/agents/external/{aid}/stop")
+    await L.send(aid, "add 5 to alice")  # parked: the agent is down
+    await asyncio.sleep(0.3)
+    assert (await L.http.delete(f"/agents/external/{aid}")).status_code == 200
+    await until(lambda: L.dead(), timeout=15)  # released by the park timer, no agent row: unknown agent -> dead
+async def test_delete_unknown_or_managed_is_404(L):
+    assert (await L.http.delete("/agents/external/nope")).status_code == 404
+    db.put_agent(L.conn, "m1", {"name": "m1"}, 9100, "up")
+    assert (await L.http.delete("/agents/external/m1")).status_code == 404

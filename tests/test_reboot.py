@@ -17,14 +17,14 @@ from tests.conftest import _redis_up
 
 MESSAGES = {
     "milk": "price of milk",              # needs a new grocery agent
-    "call": "route a call to bob",        # needs a second new agent
+    "call": "route a call to bob",        # needs a second new agent; no destination: it asks (A2A input_required)
     "add1": "add 10 to alice", "add2": "add 10 to alice", "add3": "add 10 to alice",
     "boom": "throw an error",             # fatal skill error: must end dead
     "flaky": "flaky failure please",      # retries, then done
 }
 
 
-WATCHED = ("request.new", "factory.create")  # topics with a subscriber; result.* etc. are never consumed
+WATCHED = ("request.new", "factory.create")  # topics this test checks are drained (result.* is consumed by the UI, not started here)
 
 
 def free_port() -> int:
@@ -39,7 +39,7 @@ def terminal(conn) -> dict[str, str]:
     for e in db.list_events(conn, 0, 100000):
         body = json.loads(e["body"] or "{}")
         topic = body.get("topic", "")
-        if e["kind"] == "publish" and topic.startswith("result.") and body["payload"]["status"] in ("done", "dead"):
+        if e["kind"] == "publish" and topic.startswith("result.") and body["payload"]["status"] in ("done", "dead", "rejected", "input_required"):
             out[topic[len("result."):]] = body["payload"]["status"]
     return out
 
@@ -101,7 +101,8 @@ def test_kill_9_mid_flight_then_restart(backend, tmp_path):
         final = terminal(conn)
         assert set(final) >= set(ids), "a message went missing"
         assert final[next(i for i, n in ids.items() if n == "boom")] == "dead"
-        assert all(final[i] in ("done", "dead") for i in ids)
+        assert final[next(i for i, n in ids.items() if n == "call")] == "input_required"
+        assert all(final[i] in ("done", "dead", "input_required") for i in ids)
 
         # agents restored: same ids still up and answering their card
         agents = {a["id"]: a for a in db.list_agents(conn)}

@@ -5,3 +5,4 @@
 - [ ] Multi-step requests ("A then B") need an ordering step in the planner (deferred in Phase 10).
 - [ ] 3D graph view (`3d-force-graph`) on the same `/topology` and events data.
 - [ ] Podman instead of Docker for Redis (compose file should work as is; test it).
+- [ ] Try a Qwen model as the router (`PLANNER=openai`, OpenAI-compatible server) and compare it with Laya on the routing eval (`uv run python -m tests.routing_eval.run`). Laya variant C scores 88% held-out at ~61 ms: fast, but not good enough routing quality. Measure accuracy, negative rejection and latency against that baseline; see `docs/routing-eval.md`.

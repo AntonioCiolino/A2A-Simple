@@ -130,6 +130,6 @@ def test_card_skill_carries_examples_and_none_is_fine():
     plain = SimpleNamespace(NAME="plain", DESCRIPTION="d")
     spec = SimpleNamespace(name="n", goal_prompt="g")
     assert list(make_card(spec, [plain], "http://x").skills[0].examples) == []
-    from src.agents.funds import agent as funds
+    from src.agents.internal.funds import agent as funds
     skill = make_card(spec, [funds], "http://x").skills[0]
     assert list(skill.examples) == funds.EXAMPLES and list(skill.tags) == ["funds"]

@@ -92,6 +92,16 @@ class RedisBus(Bus):
                     db.add_event(self.conn, "replay", msg_id, {})
                     return
 
+    async def delete_dead(self, msg_id) -> bool:
+        async for dead in self.r.scan_iter(match="dead.*", _type="stream"):
+            for eid, f in await self.r.xrange(dead):
+                if f.get("id") == msg_id:
+                    await self.r.xdel(dead, eid)
+                    db.delete_message(self.conn, msg_id)  # mirror row, if any
+                    db.add_event(self.conn, "dead_deleted", msg_id, {"topic": dead[len("dead."):]})
+                    return True
+        return False
+
     async def start(self) -> None:
         await self._reclaim(0, penalize=False)  # boot recovery: anything unacked by a dead process comes back now
         self.task = asyncio.create_task(self._loop())

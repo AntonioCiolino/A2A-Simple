@@ -33,6 +33,14 @@ def list_events(conn, since_id: int = 0, limit: int = 500) -> list[sqlite3.Row]:
     return conn.execute("SELECT * FROM events WHERE id > ? ORDER BY id LIMIT ?", (since_id, limit)).fetchall()
 
 
+def events_for(conn, ref_ids: list[str], needle: str | None = None) -> list[sqlite3.Row]:
+    """Events about one message: rows whose ref_id is in ref_ids, or whose body mentions `needle` (the request's message_id)."""
+    ids = [r for r in ref_ids if r]
+    marks = ",".join("?" * len(ids)) or "NULL"
+    sql = f"SELECT * FROM events WHERE ref_id IN ({marks})" + (" OR body LIKE ?" if needle else "") + " ORDER BY id"
+    return conn.execute(sql, [*ids, *([f"%{needle}%"] if needle else [])]).fetchall()
+
+
 # --- bus messages: pending -> in_flight -> done | dead -------------------------------
 def insert_message(conn, topic: str, key, payload: dict, msg_id: str) -> None:
     now = time.time()
@@ -98,6 +106,11 @@ def list_agents(conn) -> list[sqlite3.Row]:
 
 def set_agent_status(conn, agent_id: str, status: str, port: int | None = None) -> None:
     conn.execute("UPDATE agents SET status=?, port=COALESCE(?, port) WHERE id=?", (status, port, agent_id))
+    conn.commit()
+
+
+def delete_message(conn, msg_id: str) -> None:
+    conn.execute("DELETE FROM bus_messages WHERE id=?", (msg_id,))
     conn.commit()
 
 

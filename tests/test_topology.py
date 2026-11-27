@@ -3,6 +3,7 @@ import shutil
 import subprocess
 import httpx
 import pytest
+from src import config
 from src.bus.sqlite_bus import SqliteBus
 from src.store import db
 from src.ui.app import create_app
@@ -17,15 +18,17 @@ async def client(db_path):
 async def topo(c):
     t = (await c.get("/topology")).json()
     return {n["id"]: n for n in t["nodes"]}, {(l["source"], l["target"]) for l in t["links"]}
-async def test_empty_has_only_core(client):
+async def test_empty_has_only_core(client, monkeypatch):
+    monkeypatch.setattr(config, "PLANNER", "stub")  # the stub planner draws no planner node
     nodes, links = await topo(client)
     assert set(nodes) == {"ui", "bus", "orchestrator", "factory"} and links == {("ui", "bus"), ("bus", "orchestrator"), ("bus", "factory")}
-    assert all(set(n) == {"id", "type", "kind", "status", "queued"} for n in nodes.values())
+    assert all(set(n) == {"id", "type", "kind", "status", "queued", "name", "description"} for n in nodes.values())
+    assert all(n["description"] for n in nodes.values())  # every node explains itself on hover
 async def test_after_create_stop_kill(client):
     conn = client.bus.conn
     db.put_agent(conn, "a1", {"name": "a1"}, 9100, "up")
     nodes, links = await topo(client)
-    assert nodes["a1"] == {"id": "a1", "type": "agent", "kind": "managed", "status": "up", "queued": 0}
+    assert nodes["a1"] == {"id": "a1", "type": "agent", "kind": "managed", "status": "up", "queued": 0, "name": "a1", "description": ""}
     assert ("bus", "a1") in links and ("factory", "a1") in links
     db.set_agent_status(conn, "a1", "down")  # killed / stopped: still drawn, grey
     assert (await topo(client))[0]["a1"]["status"] == "down"
@@ -52,7 +55,7 @@ def test_event_to_edge_mapping():
     cases = [
         ("publish", {"topic": "request.new", "payload": {}}, ["ui", "bus"]),
         ("publish", {"topic": "work.a1", "payload": {}}, ["bus", "a1"]),
-        ("publish", {"topic": "result.t1", "payload": {}}, ["bus", "orchestrator"]),
+        ("publish", {"topic": "result.t1", "payload": {}}, ["bus", "ui"]),
         ("publish", {"topic": "factory.create", "payload": {}}, ["bus", "factory"]),
         ("publish", {"topic": "agent.up", "payload": {"agent_id": "a1"}}, ["factory", "a1"]),
         ("publish", {"topic": "agent.down", "payload": {"agent_id": "a1"}}, ["factory", "a1"]),
@@ -94,3 +97,51 @@ def test_event_to_step_highlight_mapping():
     out = subprocess.run(["node", "-e", script, json.dumps(cases)], capture_output=True, text=True, check=True,
                          cwd=str(__import__("pathlib").Path(__file__).parent.parent)).stdout
     assert json.loads(out) == [{"id": "step:plan", "on": True}, {"id": "step:plan", "on": False}, None, None, None, None, None, None]
+@pytest.mark.skipif(not shutil.which("node"), reason="node not installed")
+def test_path_goes_through_the_orchestrator():
+    cases = [{"topic": "request.new"}, {"topic": "work.a1"}, {"topic": "factory.create"}, {"topic": "result.t1"}, {"topic": "x"}]
+    script = ("const {pathFor}=require('./src/ui/static/graph.js');"
+              "console.log(JSON.stringify(JSON.parse(process.argv[1]).map(b=>pathFor('publish',b))));")
+    out = subprocess.run(["node", "-e", script, json.dumps(cases)], capture_output=True, text=True, check=True,
+                         cwd=str(__import__("pathlib").Path(__file__).parent.parent)).stdout
+    assert json.loads(out) == [[["ui", "bus"], ["bus", "orchestrator"]], [["orchestrator", "bus"], ["bus", "a1"]],
+                               [["orchestrator", "bus"], ["bus", "factory"]], [["orchestrator", "bus"], ["bus", "ui"]], None]
+@pytest.mark.skipif(not shutil.which("node"), reason="node not installed")
+def test_page_scripts_parse(tmp_path):
+    """A syntax error in index.html's inline script silently kills the whole UI (agents, events, dead letters)."""
+    root = __import__("pathlib").Path(__file__).parent.parent / "src/ui/static"
+    page = tmp_path / "page.js"
+    page.write_text((root / "index.html").read_text().rsplit("<script>", 1)[1].split("</script>")[0])
+    for f in (page, root / "graph.js"):
+        r = subprocess.run(["node", "--check", str(f)], capture_output=True, text=True)
+        assert r.returncode == 0, r.stderr
+
+@pytest.mark.parametrize("planner,expect", [("laya", {"laya"}), ("openai", {"openai"}), ("cascade", {"laya", "openai"}), ("stub", set())])
+async def test_planner_nodes_hang_off_the_orchestrator(client, monkeypatch, planner, expect):
+    monkeypatch.setattr(config, "PLANNER", planner)
+    nodes, links = await topo(client)
+    assert {i for i, n in nodes.items() if n["type"] == "planner"} == expect
+    assert all(("orchestrator", p) in links and ("bus", p) not in links for p in expect)
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node not installed")
+def test_plan_hops():
+    cases = [{"planner": "cascade", "laya": {"choice": "funds", "confidence": 0.9}, "decided_by": "laya"},
+             {"planner": "cascade", "laya": {"choice": "none", "confidence": 0.44}, "decided_by": "openai", "backup": {"choice": "route_call"}},
+             {"planner": "openai", "choice": "funds"}, {"variant": "C", "choice": "none", "confidence": 0.67}, {}]
+    script = ("const {planHops}=require('./src/ui/static/graph.js');"
+              "console.log(JSON.stringify(JSON.parse(process.argv[1]).map(planHops)));")
+    out = subprocess.run(["node", "-e", script, json.dumps(cases)], capture_output=True, text=True, check=True,
+                         cwd=str(__import__("pathlib").Path(__file__).parent.parent)).stdout
+    assert json.loads(out) == [[["orchestrator", "laya", "laya: funds 90%"]],
+                               [["orchestrator", "laya", "laya: none 44%"], ["orchestrator", "openai", "openai: route_call"]],
+                               [["orchestrator", "openai", "openai: funds"]], [["orchestrator", "laya", "laya: none 67%"]], []]
+
+
+async def test_agent_nodes_carry_type_name_and_description(client):
+    from src.agents.internal.grocery_price import DESCRIPTION
+    db.put_agent(client.bus.conn, "grocery_price-1", {"name": "grocery_price-1", "goal_prompt": "price of milk", "skills": ["grocery_price"]}, 9100, "up")
+    db.put_agent(client.bus.conn, "ext-x", {"name": "x", "goal_prompt": "an add-on from its card", "skills": ["x"]}, 9300, "up", "external", "http://127.0.0.1:9300")
+    nodes, _ = await topo(client)
+    assert (nodes["grocery_price-1"]["name"], nodes["grocery_price-1"]["description"]) == ("grocery_price", DESCRIPTION)
+    assert (nodes["ext-x"]["name"], nodes["ext-x"]["description"]) == ("x", "an add-on from its card")  # unknown type: card text

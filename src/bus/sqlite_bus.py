@@ -74,6 +74,14 @@ class SqliteBus(Bus):
         db.add_event(self.conn, "replay", msg_id, {})
         self.wake.set()
 
+    async def delete_dead(self, msg_id) -> bool:
+        row = db.get_message(self.conn, msg_id)
+        if row is None or row["state"] != "dead":
+            return False
+        db.delete_message(self.conn, msg_id)
+        db.add_event(self.conn, "dead_deleted", msg_id, {"topic": row["topic"]})
+        return True
+
     async def start(self) -> None:
         db.reset_in_flight(self.conn)
         self.task = asyncio.create_task(self._loop())

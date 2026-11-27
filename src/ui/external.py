@@ -1,5 +1,6 @@
 """POST /agents/external: register an agent that runs in its own process.
-POST /agents/external/launch and /{id}/stop start and stop one as a detached process the core does not supervise."""
+POST /agents/external/launch and /{id}/stop start and stop one as a detached process the core does not supervise.
+DELETE /agents/external/{id} forgets one (stopping it first when the core launched it)."""
 import asyncio
 import os
 import signal
@@ -13,7 +14,7 @@ import httpx
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 from src import config
-from src.agents import all_agent_types
+from src.agents import home, launchable_agent_types
 from src.store import db
 router = APIRouter()
 class ExternalAgent(BaseModel):
@@ -72,11 +73,13 @@ def ours(pid: int) -> bool:
     out = subprocess.run(["ps", "-p", str(pid), "-o", "command="], capture_output=True, text=True).stdout
     return "src.agents.external" in out
 @router.get("/agents/types")
-def agent_types():
-    return sorted(t.NAME for t in all_agent_types())
+def agent_types(detail: bool = False):
+    """Types the UI can launch as their own process. ?detail=true adds where each lives: internal or external."""
+    types = sorted(launchable_agent_types(), key=lambda t: t.NAME)
+    return [{"name": t.NAME, "home": home(t)} for t in types] if detail else [t.NAME for t in types]
 @router.post("/agents/external/launch")
 async def launch_external(body: Launch):
-    if body.type not in {t.NAME for t in all_agent_types()}:
+    if body.type not in {t.NAME for t in launchable_agent_types()}:
         raise HTTPException(400, f"unknown agent type '{body.type}'")
     if not 1024 <= body.port <= 65535:
         raise HTTPException(400, "port must be 1024-65535")
@@ -101,27 +104,60 @@ async def launch_external(body: Launch):
         p.wait()
     (runtime() / f"{body.port}.pid").unlink(missing_ok=True)
     raise HTTPException(502, f"agent did not start, see runtime/{body.type}-{body.port}.log")
+async def _kill(pid: int) -> None:
+    """SIGTERM the agent's process group, SIGKILL after 5 s."""
+    os.killpg(pid, signal.SIGTERM)
+    for _ in range(50):
+        if not ours(pid):
+            return
+        await asyncio.sleep(0.1)
+    os.killpg(pid, signal.SIGKILL)
+def _our_pid(row) -> int:
+    """Pid of the process the core launched for this agent, or 0 (no pidfile, stale pidfile, or not ours)."""
+    pidfile = runtime() / f"{row['port']}.pid"
+    text = pidfile.read_text() if pidfile.exists() else ""
+    pid = int(text) if text.isdigit() else 0
+    return pid if pid and ours(pid) else 0
+def _external(conn, agent_id: str):
+    row = db.get_agent(conn, agent_id)
+    if not row or row["kind"] != "external":
+        raise HTTPException(404, "no such external agent")
+    return row
 @router.post("/agents/external/{agent_id}/stop")
 async def stop_external(agent_id: str):
     conn = db.connect(config.DB_PATH)
     try:
-        row = db.get_agent(conn, agent_id)
-        if not row or row["kind"] != "external":
-            raise HTTPException(404, "no such external agent")
-        pidfile = runtime() / f"{row['port']}.pid"
-        pid = int(pidfile.read_text()) if pidfile.exists() and pidfile.read_text().isdigit() else 0
-        if not pid or not ours(pid):
-            pidfile.unlink(missing_ok=True)
-            raise HTTPException(409, "not launched by the core (or already stopped): stop it where it was started")
-        os.killpg(pid, signal.SIGTERM)
-        for _ in range(50):
-            if not ours(pid):
-                break
-            await asyncio.sleep(0.1)
-        else:
-            os.killpg(pid, signal.SIGKILL)
-        pidfile.unlink(missing_ok=True)
+        row = _external(conn, agent_id)
+        pid = _our_pid(row)
+        if not pid:
+            (runtime() / f"{row['port']}.pid").unlink(missing_ok=True)  # stale or missing
+            if not port_busy(row["port"]):  # nothing is running there: already stopped, so stopping is a no-op
+                db.set_agent_status(conn, agent_id, "down")
+                return {"agent_id": agent_id, "status": "down", "note": "already stopped"}
+            raise HTTPException(409, "not launched by the core: stop it where it was started")
+        await _kill(pid)
+        (runtime() / f"{row['port']}.pid").unlink(missing_ok=True)
         db.set_agent_status(conn, agent_id, "down")
     finally:
         conn.close()
     return {"agent_id": agent_id, "status": "down"}
+@router.delete("/agents/external/{agent_id}")
+async def delete_external(agent_id: str):
+    """Forget an external agent. A process the core launched is stopped first; one started from the CLI keeps running,
+    it is only deregistered. Messages still queued for it are not lost: delivery finds no agent and dead-letters them
+    ("unknown agent") after the normal retries, so they show up under Dead letters."""
+    conn = db.connect(config.DB_PATH)
+    try:
+        row = _external(conn, agent_id)
+        pid, note = _our_pid(row), "deleted"
+        if pid:
+            await _kill(pid)
+            note = "stopped and deleted"
+        elif port_busy(row["port"]):
+            note = "deleted; the process started from the CLI is still running"
+        (runtime() / f"{row['port']}.pid").unlink(missing_ok=True)
+        db.delete_agent(conn, agent_id)
+        db.add_event(conn, "agent_deleted", agent_id, {"agent_id": agent_id, "url": row["url"]})
+    finally:
+        conn.close()
+    return {"agent_id": agent_id, "deleted": True, "note": note}

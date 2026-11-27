@@ -1,11 +1,19 @@
-"""Agent-type registry. Each package in src/agents/ is one agent type.
-
-An agent type package exposes NAME, DESCRIPTION and `async def run(input: str) -> str`.
-An agent failure is reported over A2A as a failed task whose text starts `retryable:` or `fatal:`
-followed by the reason.
+"""Agent-type registry. Agent types live in two folders:
+- internal/: built-in types the factory starts and supervises inside the core (they can also be launched externally).
+- external/: types that only run as their own process (`uv run python -m src.agents.external <type> --port N`),
+  registered by URL. The core never starts them itself, and the planner learns about them from their live Agent Card.
+An agent type package exposes NAME, DESCRIPTION, EXAMPLES and `async def run(input: str) -> str`.
+How run() ends maps onto A2A task states (src/a2a_layer/server.py):
+- returns text          -> TASK_STATE_COMPLETED, the text as the task's artifact
+- raises Rejected       -> TASK_STATE_REJECTED: the agent will not do this (outside its feature set); a reply, not an error
+- raises NeedsInput     -> TASK_STATE_INPUT_REQUIRED: the agent asks a question; the answer continues the same task
+- raises AgentError     -> TASK_STATE_FAILED, retryable or not (declared by the retry extension in the Agent Card)
 """
 import importlib
 import pkgutil
+from pathlib import Path
+
+HERE = Path(__file__).parent
 
 
 class AgentError(Exception):
@@ -14,10 +22,44 @@ class AgentError(Exception):
         self.retryable = retryable
 
 
-def all_agent_types() -> list:
+class Rejected(AgentError):
+    """The request is outside this agent's feature set. The message says what it does handle."""
+    def __init__(self, message: str):
+        super().__init__(message, retryable=False)
+
+
+class NeedsInput(AgentError):
+    """One detail is missing. The message is the question; the user's answer arrives as a follow-up on the same task."""
+    def __init__(self, question: str):
+        super().__init__(question, retryable=False)
+
+
+def _discover(folder: str) -> list:
     found = []
-    for m in pkgutil.iter_modules(__path__):
-        mod = importlib.import_module(f"{__name__}.{m.name}")
+    for m in pkgutil.iter_modules([str(HERE / folder)]):
+        if not m.ispkg:
+            continue
+        mod = importlib.import_module(f"{__name__}.{folder}.{m.name}")
         if all(hasattr(mod, a) for a in ("NAME", "DESCRIPTION", "run")):
             found.append(mod)
     return found
+
+
+def all_agent_types() -> list:
+    """The built-in (internal) types: what the factory can start and the router knows without asking anyone."""
+    return _discover("internal")
+
+
+def external_agent_types() -> list:
+    """Types that only run as an external process."""
+    return _discover("external")
+
+
+def launchable_agent_types() -> list:
+    """Everything the external runner (and the UI's Launch) can start as its own process."""
+    return all_agent_types() + external_agent_types()
+
+
+def home(agent_type) -> str:
+    """'internal' or 'external': the folder an agent type module lives in."""
+    return agent_type.__name__.split(".")[2]

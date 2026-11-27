@@ -21,7 +21,8 @@ Open http://localhost:8000 (`UI_PORT` changes the port). State is stored in `./a
 ## Test
 
 ```
-uv run pytest
+uv run pytest                                  # everything
+uv run pytest src/agents/internal/funds        # one agent, as its own project
 ```
 
 ## Message bus backend
@@ -40,6 +41,8 @@ If port 6379 is already taken (for example by a container named `a2a-reboot-redi
 
 ## Directory tour
 
+Every layer folder below has its own README, ARCHITECTURE, OPERATIONS and SECURITY documents.
+
 | Path | Role | Requirement |
 |---|---|---|
 | `src/ui/` | FastAPI app and `static/index.html` | 1. Top-level UI |
@@ -47,11 +50,11 @@ If port 6379 is already taken (for example by a container named `a2a-reboot-redi
 | `src/bus/` | Bus interface, topics, SQLite and Redis backends | 2/3. Agentic messaging |
 | `src/orchestrator/` | `router.py` and `delivery.py` (LangGraphs), `planner/` (Laya), `graph.py` | 3. Orchestrator |
 | `src/factory/` | `AgentSpec`, spawn, stop, restore and respawn agents | 4. Task factory |
-| `src/agents/` | Mock agent plug-ins (each documents itself in its own README.md; outside the core) | 4. Mock skills |
+| `src/agents/` | Mock agent plug-ins, each its own project with tests and README, ARCHITECTURE, OPERATIONS and SECURITY docs ([src/agents/README.md](src/agents/README.md); outside the core) | 4. Mock skills |
 | `src/store/` | SQLite schema and message state | 5. Sad paths, reboot persistence |
 | `src/config.py`, `src/main.py` | Settings and the single entry point | |
 | `tests/` | Unit, sad-path and agent tests | 5. Verification |
-| `docs/` | Architecture, plan, demo output | |
+| `docs/` | Architecture, plan, demo output; Mermaid system diagrams in [docs/diagrams/](docs/diagrams/README.md) | |
 | `scripts/` | Demo scripts | |
 
 ## Demo script

@@ -1,0 +1,32 @@
+---
+title: Multi-turn - input_required continues the same A2A task
+---
+sequenceDiagram
+    autonumber
+    actor U as User
+    participant UI as ui.app
+    participant B as Bus
+    participant R as router
+    participant D as delivery
+    participant A as route_call agent
+
+    U->>UI: "call my mother"
+    UI->>B: request.new
+    B->>R: plan + match -> route_call
+    R->>B: work.<agent_id>
+    B->>D: deliver
+    D->>A: A2A SendMessage
+    A-->>D: Task INPUT_REQUIRED "Which destination: sales, support, billing?"
+    D->>D: store conversation (agent_id, task_id, context_id)
+    D->>B: result {status: input_required}
+    B->>UI: question shown with Reply
+    U->>UI: Reply "billing" (reply_to = first message id)
+    UI->>B: request.new {reply_to}
+    B->>R: plan step skips the planner: same agent as the conversation
+    R->>B: work.<agent_id> {a2a_task_id, a2a_context_id}
+    B->>D: deliver
+    D->>A: A2A SendMessage on the same taskId / contextId
+    A-->>D: Task COMPLETED "call routed to billing (+1-555-0102)"
+    D->>B: result {status: done}
+    B->>UI: reply shown
+    Note over A: A second answer without a destination ends the task as REJECTED (no endless questions)

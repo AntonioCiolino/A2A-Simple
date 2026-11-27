@@ -5,6 +5,7 @@ import pytest
 from tests.stubs import RULES
 # Deterministic routing for the whole run, including the app processes the reboot test boots (they inherit env).
 os.environ["PLANNER"] = "stub"
+os.environ["A2A_AUTOSTART"] = "0"  # no core agents at boot unless a test asks (tests/test_factory.py)
 os.environ["PLANNER_STUB_RULES"] = json.dumps(RULES)
 from src import config  # noqa: E402  (read after the env above)
 from src.store import db

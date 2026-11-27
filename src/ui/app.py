@@ -8,6 +8,7 @@ from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel
 from src.bus import topics
 from src.bus.bus import Bus
+from src.agents import launchable_agent_types
 from src.store import db
 from src.ui import external, topology
 
@@ -16,10 +17,19 @@ INDEX = Path(__file__).with_name("static") / "index.html"
 
 class Text(BaseModel):
     text: str
+    reply_to: str | None = None  # answer to an agent's question (input_required): continues that A2A task
 
 
 class Goal(BaseModel):
     goal_prompt: str
+
+
+def consume_results(bus: Bus) -> None:
+    """The UI is the consumer of result.*: the browser gets each result over SSE (its publish event), so the bus message
+    is acked here and does not stay pending."""
+    async def take(msg) -> None:
+        await bus.ack(msg.id)
+    bus.subscribe(topics.RESULT + "*", take, "ui")
 
 
 def create_app(bus: Bus, conn=None) -> FastAPI:
@@ -35,7 +45,8 @@ def create_app(bus: Bus, conn=None) -> FastAPI:
     @app.post("/messages")
     async def post_message(body: Text):
         message_id = uuid.uuid4().hex
-        await bus.publish(topics.REQUEST_NEW, {"message_id": message_id, "text": body.text}, key=message_id)
+        payload = {"message_id": message_id, "text": body.text, **({"reply_to": body.reply_to} if body.reply_to else {})}
+        await bus.publish(topics.REQUEST_NEW, payload, key=message_id)
         return {"message_id": message_id}
 
     @app.get("/results/{message_id}")
@@ -45,9 +56,16 @@ def create_app(bus: Bus, conn=None) -> FastAPI:
 
     @app.get("/agents")
     async def agents():
-        return [{"id": a["id"], "spec": json.loads(a["spec_json"]), "port": a["port"], "status": a["status"],
-                 "kind": a["kind"], "url": a["url"], "queued": await bus.queued(topics.work(a["id"]))}
-                for a in db.list_agents(conn)]
+        """Agent rows plus `type` (its agent type) and `description` (the type's DESCRIPTION, else the card or goal text)."""
+        known = {t.NAME: t.DESCRIPTION for t in launchable_agent_types()}
+        out = []
+        for a in db.list_agents(conn):
+            spec = json.loads(a["spec_json"])
+            kind = (spec.get("skills") or [None])[0]
+            out.append({"id": a["id"], "spec": spec, "port": a["port"], "status": a["status"], "kind": a["kind"],
+                        "url": a["url"], "queued": await bus.queued(topics.work(a["id"])),
+                        "type": kind, "description": known.get(kind) or spec.get("goal_prompt", "")})
+        return out
 
     @app.post("/agents")
     async def create_agent(body: Goal):
@@ -76,6 +94,30 @@ def create_app(bus: Bus, conn=None) -> FastAPI:
     def dead():
         return [{"id": m["id"], "topic": m["topic"], "payload": json.loads(m["payload"]),
                  "attempts": m["attempts"], "last_error": m["last_error"]} for m in db.list_messages(conn, "dead")]
+
+    @app.get("/dead/{msg_id}/trace")
+    def dead_trace(msg_id: str):
+        """Everything recorded about one dead letter: the bus row plus its events in order (publish, steps, plan decision, dead, replay)."""
+        m = db.get_message(conn, msg_id)
+        if not m:
+            raise HTTPException(404, "no such message")
+        payload = json.loads(m["payload"])
+        mid = payload.get("message_id") if isinstance(payload, dict) else None
+        def body(text):
+            try:
+                return json.loads(text)
+            except (TypeError, ValueError):
+                return text
+        return {"message": {"id": m["id"], "topic": m["topic"], "state": m["state"], "attempts": m["attempts"],
+                            "last_error": m["last_error"], "payload": payload},
+                "events": [{"id": e["id"], "ts": e["ts"], "kind": e["kind"], "ref_id": e["ref_id"], "body": body(e["body"])}
+                           for e in db.events_for(conn, [msg_id, mid], mid)]}
+
+    @app.delete("/dead/{msg_id}")
+    async def delete_dead(msg_id: str):
+        if not await bus.delete_dead(msg_id):
+            raise HTTPException(404, "no such dead message")
+        return {"deleted": msg_id}
 
     @app.post("/dead/{msg_id}/replay")
     async def replay(msg_id: str):

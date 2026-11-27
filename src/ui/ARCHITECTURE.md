@@ -1,0 +1,21 @@
+# ui: architecture
+
+## Server
+
+- **Writes go through the bus.** `POST /messages` and `POST /agents` only publish (`request.new`, `factory.create`). Replay and delete of dead letters call the bus API.
+- **Reads come from the store.** Agents, results, dead letters and traces are table reads; `queued` per agent comes from `bus.queued`.
+- **Results.** `consume_results` subscribes `result.*` (group `ui`) and acks each one. The browser already received it as a publish event over SSE.
+- **Live feed.** `GET /events` streams the `events` table as server-sent events, every 0.5 s, with ids so a reconnecting browser resumes where it stopped.
+- **External agents** (`external.py`):
+  - Register: fetch and validate the Agent Card (name plus a non-empty list of skills with string ids), then store one row per URL.
+  - Launch: validate type and port (1024-65535, free), start `python -m src.agents.external <type> --port N` in its own session (outside the core's supervision), write `runtime/<type>-<port>.log` and `runtime/<port>.pid`, wait up to about 10 s for the card, register.
+  - Stop: only a process the core launched (pidfile present and still a `src.agents.external` process); SIGTERM the group, SIGKILL after 5 s. A CLI-started agent gets 409. Stop on an already stopped agent succeeds.
+  - Delete: stop it if the core launched it, then remove the row.
+
+## Browser
+
+`index.html` plus `graph.js` (D3 v7, no build). The graph shows the bus as a horizontal bar with the UI, orchestrator and factory above it and agents below. Message dots follow every real hop (UI -> bus -> orchestrator -> bus -> agent and back), labelled and in sequence. Clicking the orchestrator expands its router and delivery steps, with the planners hanging off `plan`. Side panels (opened from the left nav): agents, launch, dead letters with trace, replies. History loaded at page start is not animated.
+
+## Dependencies
+
+FastAPI, Starlette, httpx, bus, store, `src/agents` registry, D3 (vendored).

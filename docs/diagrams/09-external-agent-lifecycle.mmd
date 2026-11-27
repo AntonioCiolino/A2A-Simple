@@ -1,0 +1,16 @@
+---
+title: External agent lifecycle (outside the core's supervision)
+---
+stateDiagram-v2
+    [*] --> running: CLI python -m src.agents.external type --port N<br/>or UI Launch (own process group, runtime/ pidfile + log)
+    running --> registered: POST /agents/external {url}<br/>core reads and validates the Agent Card
+    registered --> routable: card skills + EXAMPLES join the planner catalog
+    routable --> down: process stops (Stop, crash, kill)
+    down --> routable: process back on the same URL
+    note right of down
+        work.<agent_id> messages park:
+        no attempts consumed, released by the park timer,
+        dead only on park TTL expiry.
+    end note
+    routable --> [*]: DELETE /agents/external/{id}
+    down --> [*]: DELETE /agents/external/{id}

@@ -1,0 +1,22 @@
+---
+title: One agent = one project (src/agents/<internal|external>/<type>/)
+---
+flowchart LR
+    subgraph pkg["agent folder"]
+        agent["agent.py<br/>NAME, DESCRIPTION, EXAMPLES, run()"]
+        init["__init__.py<br/>re-exports"]
+        docs["README.md, ARCHITECTURE.md,<br/>OPERATIONS.md, SECURITY.md"]
+        tests["tests/test_type.py<br/>unit + A2A contract"]
+    end
+    server["a2a_layer/server.py<br/>Agent Card + executor + idempotency"]
+    runner["agents/external/__main__.py<br/>own process"]
+    factory["factory<br/>in core process (internal only)"]
+    kit["agents/testkit.py<br/>run, serve, check_contract"]
+    reg["tests/agents/test_registry.py<br/>enforces docs + contract test"]
+
+    agent --> server
+    runner --> server
+    factory --> server
+    tests --> kit
+    kit -->|starts| runner
+    reg -.->|checks| pkg

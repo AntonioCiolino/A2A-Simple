@@ -65,3 +65,33 @@ async def test_agents_report_kind_status_queued(client):
 async def test_register_external_rejects_bad_url_and_body(client):
     assert (await client.post("/agents/external", json={"url": "http://x"})).status_code == 400
     assert (await client.post("/agents/external", json={})).status_code == 422
+async def test_dead_letter_trace_lists_its_events_in_order(client):
+    conn = client.bus.conn
+    db.insert_message(conn, "request.new", "m1", {"message_id": "m1", "text": "paint"}, "bus1")
+    db.add_event(conn, "publish", "bus1", {"topic": "request.new", "payload": {"message_id": "m1", "text": "paint"}})
+    db.add_event(conn, "publish", "s1", {"topic": "event.orchestrator.step", "payload": {"node": "plan", "phase": "start", "message_id": "m1"}})
+    db.add_event(conn, "plan", "m1", {"choice": "none", "confidence": 0.7, "chosen": []})
+    db.set_state(conn, "bus1", "dead", "no_route", 1)
+    db.add_event(conn, "dead", "bus1", {"error": "no_route"})
+    db.add_event(conn, "publish", "other", {"topic": "request.new", "payload": {"message_id": "zz", "text": "x"}})  # unrelated
+    t = (await client.get("/dead/bus1/trace")).json()
+    assert t["message"]["last_error"] == "no_route" and t["message"]["state"] == "dead"
+    assert [e["kind"] for e in t["events"]] == ["publish", "publish", "plan", "dead"]
+    assert (await client.get("/dead/nope/trace")).status_code == 404
+async def test_delete_dead_letter_endpoint(client):
+    conn = client.bus.conn
+    db.insert_message(conn, "request.new", "m1", {"message_id": "m1", "text": "x"}, "d1")
+    db.set_state(conn, "d1", "dead", "no_route", 1)
+    db.insert_message(conn, "request.new", "m2", {"message_id": "m2", "text": "y"}, "live1")
+    assert (await client.delete("/dead/d1")).status_code == 200
+    assert (await client.get("/dead")).json() == [] and db.get_message(conn, "d1") is None
+    assert (await client.delete("/dead/d1")).status_code == 404
+    assert (await client.delete("/dead/live1")).status_code == 404 and db.get_message(conn, "live1")  # only dead letters
+async def test_ui_consumes_results_so_they_do_not_stay_pending(client):
+    from src.ui.app import consume_results
+    from tests.test_bus import until
+    bus = client.bus
+    consume_results(bus)
+    await bus.start()
+    mid = await bus.publish("result.t1", {"message_id": "m1", "status": "done", "text": "cheese costs $4.75"})
+    await until(lambda: db.get_message(bus.conn, mid)["state"] == "done")

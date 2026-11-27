@@ -1,60 +1,273 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>A2A demo</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
-  /* Restyle here: one block per section. */
-  body { font: 14px system-ui, sans-serif; margin: 0; background: #f4f4f6; color: #222; }
-  main { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 12px; }
-  section { background: #fff; border: 1px solid #ddd; border-radius: 6px; padding: 10px; }
-  h2 { margin: 0 0 8px; font-size: 15px; }
-  input { width: 70%; padding: 4px; }
-  pre, ul { margin: 6px 0 0; padding-left: 16px; max-height: 260px; overflow: auto; font-size: 12px; }
-  pre { padding: 0; }
-  #events, #graphpane { grid-column: 1 / 3; }
-  #graph { width: 100%; height: 360px; background: #fafafa; }
+  :root { --bg:#0f1115; --panel:#171a21; --line:#262b36; --fg:#e6e8ee; --muted:#8b93a7; --accent:#5b8cff; --bad:#ff5d5d; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { font: 14px system-ui, sans-serif; margin: 0; background: var(--bg); color: var(--fg); display: flex; }
+  nav { width: 200px; flex: none; background: var(--panel); border-right: 1px solid var(--line); display: flex; flex-direction: column; padding: 10px 8px; gap: 2px; transition: width .15s; }
+  nav.collapsed { width: 54px; }
+  nav .brand { font-weight: 600; padding: 6px 10px 12px; white-space: nowrap; overflow: hidden; }
+  nav button.item { all: unset; display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 6px; cursor: pointer; color: var(--muted); white-space: nowrap; overflow: hidden; }
+  nav button.item:hover { background: #20242e; color: var(--fg); }
+  nav button.item.on { background: #222a3d; color: var(--fg); }
+  nav .ico { width: 18px; text-align: center; flex: none; }
+  nav .badge { margin-left: auto; background: var(--bad); color: #fff; border-radius: 9px; padding: 0 6px; font-size: 11px; }
+  nav .badge:empty { display: none; }
+  nav.collapsed .lbl, nav.collapsed .badge, nav.collapsed .brand span { display: none; }
+  nav .spacer { flex: 1; }
+  #content { flex: 1; min-width: 0; display: flex; flex-direction: column; height: 100vh; }
+  #main { flex: 1; min-height: 0; display: flex; }
+  #v-graph { flex: 1; min-width: 0; position: relative; overflow: hidden; }
+  #panel { display: none; width: 420px; flex: none; border-left: 1px solid var(--line); background: var(--bg); overflow: auto; }
+  #panel.open { display: block; }
+  .pv { display: none; padding: 14px; }
+  .pv.on { display: block; }
+  #graph { position: absolute; inset: 0; width: 100%; height: 100%; background: var(--bg); }
+  #graph text { fill: var(--fg); }
+  #graph .down { fill: #333; }
+  #graph .dotlabel { fill: #ffd479; paint-order: stroke; stroke: var(--bg); stroke-width: 3px; }
+  #graph .badge { fill: #ff7b7b; }
+  #graph line { stroke: #4a5266; }
+  #gtitle { position: absolute; top: 10px; left: 14px; font-weight: 600; pointer-events: none; }
+  #resetview { position: absolute; top: 8px; right: 12px; }
+  .trace { width: 100%; font-size: 12px; line-height: 1.6; }
+  .trace:not(:empty) { border-top: 1px solid var(--line); margin-top: 6px; padding-top: 6px; }
+  h2 { margin: 0 0 10px; font-size: 15px; }
+  input, select { background: #11141a; color: var(--fg); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font: inherit; }
+  button { background: var(--accent); color: #fff; border: 0; border-radius: 6px; padding: 6px 12px; font: inherit; cursor: pointer; }
+  button.ghost { background: #2a3040; }
+  ul { list-style: none; margin: 0; padding: 0; }
+  li { padding: 8px 10px; border: 1px solid var(--line); background: var(--panel); border-radius: 6px; margin-bottom: 6px; font-size: 13px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  pre { margin: 0; font-size: 12px; color: #c4c9d6; white-space: pre-wrap; }
+  .row { display: flex; gap: 8px; align-items: center; margin: 10px 0; flex-wrap: wrap; }
+  .muted { color: var(--muted); }
+  #chat { flex: none; max-height: 30vh; overflow: auto; margin: 0; padding: 6px 14px; border-top: 1px solid var(--line); background: var(--panel); }
+  #chat:empty { display: none; }
+  #chat li { background: none; border: 0; padding: 3px 0; margin: 0; display: block; }
+  #chat .you { color: var(--muted); }
+  #chat .reply.wait { color: var(--muted); font-style: italic; }
+  #chat .reply.bad { color: var(--bad); }
+  #chat .reply.declined { color: #e0b252; }
+  #chat .reply.ask { color: #7fb2ff; }
+  #chat .answer { margin-left: 8px; font-size: 12px; padding: 2px 8px; }
+  #composer { flex: none; display: flex; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--line); background: var(--panel); align-items: center; }
+  #composer input { flex: 1; }
+  /* Agents panel: one aligned card per agent, grouped into core agents and add-ons */
+  .sect { display: flex; justify-content: space-between; align-items: baseline; margin: 18px 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+  .sect:first-of-type { margin-top: 4px; }
+  .agent { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; padding: 10px 12px; margin-bottom: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+  .agent .name { display: flex; align-items: center; gap: 8px; font-weight: 600; min-width: 0; }
+  .agent .desc { grid-column: 1 / -1; color: var(--muted); font-size: 12px; line-height: 1.4; }
+  .agent .meta { font: 11px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted); align-self: center; overflow-wrap: anywhere; }
+  .agent .acts { display: flex; gap: 6px; justify-self: end; align-self: center; }
+  .agent .acts button { padding: 3px 10px; font-size: 12px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: #3ecf8e; }
+  .dot.down { background: var(--bad); }
+  .pill { justify-self: end; align-self: center; font-size: 11px; font-weight: 400; padding: 1px 8px; border-radius: 10px; background: #2a3040; color: var(--muted); }
+  .pill.ext { background: #1d2a44; color: #7fb2ff; }
+  .empty { color: var(--muted); font-size: 12px; padding: 4px 2px; }
+  .form { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; }
+  .form.launch { grid-template-columns: 1fr 96px auto; }
+  .form input, .form select { width: 100%; }
+  h2 button { font-size: 12px; font-weight: 400; padding: 3px 10px; }
+  .hint { color: var(--muted); font-size: 12px; margin: 6px 0 0; min-height: 1.2em; }
 </style></head>
-<body><main>
-<section id="graphpane"><h2>System graph</h2><svg id="graph"></svg></section>
-<section id="send"><h2>Send a message</h2>
-  <input id="msg" placeholder="price of milk"> <button onclick="send()">Send</button>
-  <div id="sent"></div></section>
-<section id="agents"><h2>Agents</h2><button onclick="loadAgents()">Refresh</button><ul id="agentlist"></ul>
-  <input id="goal" placeholder="goal prompt for a new agent"> <button onclick="mk()">Create</button>
-  <div>External: <select id="xtype"></select> port <input id="xport" type="number" value="9300" style="width:70px"> <button onclick="launch()">Launch</button> <span id="xmsg"></span></div></section>
-<section id="events"><h2>Live events</h2><pre id="log"></pre></section>
-<section id="dead"><h2>Dead letters</h2><ul id="deadlist"></ul></section>
-</main>
+<body>
+<nav id="nav">
+  <div class="brand">&#9670; <span>A2A demo</span></div>
+  <button class="item on" data-v="graph"><span class="ico">&#9678;</span><span class="lbl">Graph</span></button>
+  <button class="item" data-v="agents"><span class="ico">&#9881;</span><span class="lbl">Agents</span></button>
+  <button class="item" data-v="events"><span class="ico">&#8801;</span><span class="lbl">Live events</span></button>
+  <button class="item" data-v="dead"><span class="ico">&#9888;</span><span class="lbl">Dead letters</span><span class="badge" id="deadcount"></span></button>
+  <div class="spacer"></div>
+  <button class="item" id="collapse"><span class="ico">&#8645;</span><span class="lbl">Collapse</span></button>
+</nav>
+<div id="content">
+  <div id="main">
+  <section id="v-graph"><svg id="graph"></svg><div id="gtitle">System graph <span class="muted">drag nodes (double-click to release) &middot; drag background to pan &middot; wheel to zoom</span></div><button id="resetview" class="ghost" onclick="resetView()">Reset view</button></section>
+  <aside id="panel">
+  <section class="pv" id="v-agents"><h2 style="display:flex;justify-content:space-between;align-items:center">Agents <button class="ghost" onclick="loadAgents()">Refresh</button></h2>
+    <div id="agentlist"></div>
+    <div class="sect">Create a core agent</div>
+    <div class="form"><input id="goal" placeholder="goal, e.g. look up grocery prices"><button onclick="mk()">Create</button></div>
+    <div class="sect">Launch an add-on</div>
+    <div class="form launch"><select id="xtype"></select><input id="xport" type="number" value="9300" title="port"><button onclick="launch()">Launch</button></div>
+    <p id="xmsg" class="hint"></p>
+  </section>
+  <section class="pv" id="v-events"><h2>Live events</h2><pre id="log"></pre></section>
+  <section class="pv" id="v-dead"><h2>Dead letters</h2><div class="row"><button class="ghost" onclick="delAllDead()">Delete all</button> <span id="deadmsg" class="muted"></span></div><ul id="deadlist"></ul></section>
+  </aside>
+  </div>
+  <ul id="chat"></ul>
+  <div id="composer"><input id="msg" placeholder="Send a message, e.g. price of milk"> <button onclick="send()">Send</button> <span id="sent" class="muted"></span></div>
+</div>
 <script src="/static/d3.v7.min.js"></script>
 <script src="/static/graph.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const post = (u, b) => fetch(u, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(b || {})}).then(r => r.json());
-async function send() { const r = await post('/messages', {text: $('msg').value}); $('sent').textContent = 'sent ' + r.message_id; $('msg').value = ''; }
-async function mk() { await post('/agents', {goal_prompt: $('goal').value}); $('goal').value = ''; }
+let current = 'graph';  // the graph is always visible; the other items open a side panel next to it
+function show(v) {
+  if (v === current) v = 'graph';  // clicking the open item closes the panel
+  current = v;
+  $('panel').classList.toggle('open', v !== 'graph');
+  document.querySelectorAll('.pv').forEach(e => e.classList.toggle('on', e.id === 'v-' + v));
+  document.querySelectorAll('nav button[data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+}
+document.querySelectorAll('nav button[data-v]').forEach(b => b.onclick = () => show(b.dataset.v));
+$('collapse').onclick = () => { $('nav').classList.toggle('collapsed'); setTimeout(() => window.fitGraph && fitGraph(), 200); };
+$('msg').addEventListener('keydown', e => { if (e.key === 'Enter') send(); });
+// Conversation strip: each message you send, then the result the bus brings back to the UI (or why there is none).
+const chat = {}, busToMid = {};
+function say(mid, text, cls) { const el = $('r-' + mid); if (el) { el.textContent = text; el.className = 'reply ' + (cls || ''); } }
+// An agent asked a question (A2A input_required): the next message you send is the answer, on the same task.
+let replyTo = null;
+function answer(mid) { replyTo = mid; $('msg').placeholder = 'Your answer\u2026'; $('msg').focus(); }
+async function send() {
+  const text = $('msg').value; if (!text.trim()) return;
+  const body = replyTo ? {text, reply_to: replyTo} : {text}; replyTo = null; $('msg').placeholder = 'Send a message, e.g. price of milk';
+  const r = await post('/messages', body); $('msg').value = ''; $('sent').textContent = '';
+  const li = document.createElement('li');
+  li.innerHTML = `<span class="you"></span> &rarr; <span class="reply wait" id="r-${r.message_id}">routing&hellip;</span>`;
+  li.querySelector('.you').textContent = text;
+  $('chat').appendChild(li); while ($('chat').children.length > 8) $('chat').firstChild.remove();
+  $('chat').scrollTop = 1e9; chat[r.message_id] = true;
+}
+function onChat(e) {
+  let b = e.body; try { b = typeof b === 'string' ? JSON.parse(b) : b; } catch (x) { return; }
+  const topic = (b && b.topic) || '', p = (b && b.payload) || {};
+  if (e.kind === 'publish' && topic === 'request.new') busToMid[e.ref_id] = p.message_id;
+  if (!chat[p.message_id || p.request_id] && !(e.kind === 'dead' && chat[busToMid[e.ref_id]])) return;
+  if (e.kind === 'publish' && topic.startsWith('work.')) say(p.message_id, 'with ' + topic.slice(5) + '\u2026', 'wait');
+  if (e.kind === 'publish' && topic === 'factory.create') say(p.request_id || p.message_id, 'creating an agent\u2026', 'wait');
+  if (e.kind === 'publish' && topic.startsWith('result.')) {
+    // A2A outcomes: done = completed; rejected = "not my feature set" (an answer); input_required = a question
+    const cls = {done: '', rejected: 'declined', input_required: 'ask'}[p.status] ?? 'bad';
+    say(p.message_id, (p.status === 'rejected' ? 'declined: ' : '') + (p.text || p.status), cls);
+    if (p.status === 'input_required') {
+      const b = document.createElement('button'); b.className = 'answer'; b.textContent = 'Reply';
+      b.onclick = () => answer(p.message_id); $('r-' + p.message_id).after(b);
+    }
+  }
+  if (e.kind === 'dead' && busToMid[e.ref_id] && chat[busToMid[e.ref_id]]) say(busToMid[e.ref_id], 'no agent fits (' + ((b && b.error) || 'dead') + ')', 'bad');
+}
+// Create agent: the factory answers with an event (started, reused an agent already running, or nothing fits).
+const creating = {};
+async function mk() {
+  const goal = $('goal').value; if (!goal.trim()) return;
+  const r = await post('/agents', {goal_prompt: goal}); $('goal').value = '';
+  creating[r.request_id] = goal; $('xmsg').textContent = 'creating an agent for "' + goal + '"\u2026';
+}
+function onCreate(e) {
+  if (!creating[e.ref_id] || !['create_done', 'create_reused', 'create_failed'].includes(e.kind)) return;
+  let b = e.body; try { b = typeof b === 'string' ? JSON.parse(b) : b; } catch (x) { b = {}; }
+  $('xmsg').textContent = e.kind === 'create_done' ? `started ${b.agent_id} (${b.type})`
+    : e.kind === 'create_reused' ? `${b.agent_id} (${b.type}) is already running; reusing it` : 'not created: ' + b.reason;
+  delete creating[e.ref_id]; loadAgents();
+}
 async function launch() {
   const r = await fetch('/agents/external/launch', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({type: $('xtype').value, port: +$('xport').value})});
   $('xmsg').textContent = r.ok ? 'launched' : (await r.json()).detail; if (r.ok) $('xport').value = +$('xport').value + 1; loadAgents(); window.graph && graph.refresh();
 }
+async function relaunch(type, port) {  // a down add-on: start it again on its own port
+  $('xtype').value = type; $('xport').value = port; launch();
+}
+async function del(id) {
+  if (!confirm('Delete external agent ' + id + '? Messages still queued for it will become dead letters.')) return;
+  const r = await fetch('/agents/external/' + id, {method: 'DELETE'}); const j = await r.json();
+  $('xmsg').textContent = r.ok ? j.note : j.detail; loadAgents(); window.graph && graph.refresh();
+}
 async function stop(id) {
   const r = await fetch('/agents/external/' + id + '/stop', {method: 'POST'});
-  $('xmsg').textContent = r.ok ? 'stopped' : (await r.json()).detail; loadAgents(); window.graph && graph.refresh();
+  const j = await r.json(); $('xmsg').textContent = r.ok ? (j.note || 'stopped') : j.detail; loadAgents(); window.graph && graph.refresh();
+}
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+function agentCard(x) {
+  const ext = x.kind === 'external', down = x.status === 'down';
+  const where = ext ? x.url : 'port ' + (x.port ?? '-');
+  const acts = !ext ? '' : (down ? `<button data-act="relaunch" data-type="${esc(x.type)}" data-port="${esc(x.port)}">Launch</button>`
+                                  : `<button class="ghost" data-act="stop" data-id="${esc(x.id)}">Stop</button>`)
+                         + `<button class="ghost" data-act="del" data-id="${esc(x.id)}">Delete</button>`;
+  return `<div class="agent" title="${esc(x.id)}">
+    <div class="name"><span class="dot${down ? ' down' : ''}"></span>${esc(x.type || x.id)}</div>
+    <span class="pill${ext ? ' ext' : ''}">${ext ? 'add-on' : 'core'}${down ? ' \u00b7 down' : ''}</span>
+    <div class="desc">${esc(x.description)}</div>
+    <div class="meta">${esc(x.id)} \u00b7 ${esc(where)}${ext ? ' \u00b7 queued ' + esc(x.queued) : ''}</div>
+    <div class="acts">${acts}</div></div>`;
 }
 async function loadAgents() {
   const a = await (await fetch('/agents')).json();
-  $('agentlist').innerHTML = a.map(x => `<li>${x.id} [${x.status}] port ${x.port ?? '-'} ${(x.spec.skills || []).join(',')}${x.kind === 'external' ? ` queued ${x.queued} <button onclick="stop('${x.id}')">Stop</button>` : ''}</li>`).join('');
+  const group = (title, list, none) => `<div class="sect"><span>${title}</span><span>${list.length}</span></div>` + (list.map(agentCard).join('') || `<div class="empty">${none}</div>`);
+  $('agentlist').innerHTML = group('Core agents', a.filter(x => x.kind !== 'external'), 'none running yet: the factory starts them on demand')
+    + group('Add-ons', a.filter(x => x.kind === 'external'), 'none: launch one below');
 }
+$('agentlist').addEventListener('click', e => {  // buttons carry data-*; no agent text is ever placed inside inline script
+  const b = e.target.closest('button[data-act]'); if (!b) return;
+  if (b.dataset.act === 'stop') stop(b.dataset.id);
+  if (b.dataset.act === 'del') del(b.dataset.id);
+  if (b.dataset.act === 'relaunch') relaunch(b.dataset.type, +b.dataset.port);
+});
 async function loadDead() {
   const d = await (await fetch('/dead')).json();
-  $('deadlist').innerHTML = d.map(m => `<li>${m.topic} ${JSON.stringify(m.payload)} (${m.last_error}) <button onclick="replay('${m.id}')">Replay</button></li>`).join('');
+  $('deadcount').textContent = d.length || '';
+  $('deadlist').innerHTML = d.map(m => `<li>${m.topic} <span class="muted">${JSON.stringify(m.payload)} (${m.last_error})</span> <button class="ghost" onclick="replay('${m.id}')">Replay</button> <button class="ghost" onclick="trace('${m.id}', this)">Trace</button> <button class="ghost" onclick="delDead('${m.id}')">Delete</button><div class="trace" id="tr-${m.id}"></div></li>`).join('');
+}
+// Expanded view of one dead letter: every recorded event for it, in order, with the planner's scores when there are any.
+function step(e) {
+  const b = e.body || {}, p = b.payload || {};
+  if (e.kind === 'publish' && b.topic === 'event.orchestrator.step') return p.phase === 'start' ? `step <b>${p.node}</b>` : null;
+  if (e.kind === 'publish') return `publish <b>${b.topic}</b> ${p.text ? '"' + p.text + '"' : ''}`;
+  if (e.kind === 'plan' && b.planner === 'cascade') {
+    const l = b.laya || {}, lc = l.confidence != null ? ' (' + Math.round(l.confidence * 100) + '%)' : '';
+    const first = l.error ? 'Laya down' : `Laya chose <b>${l.choice}</b>${lc}`;
+    return b.decided_by === 'openai'
+      ? `plan: ${first}, below ${Math.round(b.floor * 100)}% &rarr; OpenAI (${(b.backup || {}).model || ''}) chose <b>${(b.backup || {}).choice}</b>`
+      : `plan: ${first}${b.escalated ? ' (OpenAI unavailable, kept Laya)' : ''}`;
+  }
+  if (e.kind === 'plan' && b.planner === 'openai') return `plan: OpenAI (${b.model}) chose <b>${b.choice}</b>`;
+  if (e.kind === 'plan') {
+    const pr = Object.entries(b.probabilities || b.scores || {}).sort((x, y) => y[1] - x[1]).slice(0, 4)
+      .map(([k, v]) => `${k} ${(v * 100).toFixed(0)}%`).join(', ');
+    return `plan: Laya chose <b>${b.choice || (b.chosen || []).join(',') || 'none'}</b>${b.confidence != null ? ' (' + (b.confidence * 100).toFixed(0) + '%)' : ''} <span class="muted">${pr}</span>`;
+  }
+  if (e.kind === 'dead') return `<span style="color:var(--bad)">dead: ${b.error || ''}</span>`;
+  if (e.kind === 'replay') return 'replayed';
+  if (e.kind === 'park') return `parked: ${b.error || ''}`;
+  return `${e.kind} ${JSON.stringify(b)}`;
+}
+async function trace(id, btn) {
+  const box = $('tr-' + id);
+  if (box.innerHTML) { box.innerHTML = ''; btn.textContent = 'Trace'; return; }
+  const t = await (await fetch('/dead/' + id + '/trace')).json();
+  const rows = t.events.map(e => [e, step(e)]).filter(([, s]) => s)
+    .map(([e, s]) => `<div><span class="muted">${new Date(e.ts * 1000).toLocaleTimeString()}</span> ${s}</div>`).join('');
+  box.innerHTML = `<div class="muted">${t.message.topic} &middot; attempts ${t.message.attempts} &middot; ${t.message.last_error}</div>` + (rows || '<div class="muted">no events recorded</div>');
+  btn.textContent = 'Hide';
+}
+async function delDead(id) {
+  const r = await fetch('/dead/' + id, {method: 'DELETE'});
+  $('deadmsg').textContent = r.ok ? 'deleted' : (await r.json()).detail; loadDead();
+}
+async function delAllDead() {
+  const d = await (await fetch('/dead')).json();
+  if (!d.length || !confirm('Delete all ' + d.length + ' dead letters? This cannot be undone.')) return;
+  await Promise.all(d.map(m => fetch('/dead/' + m.id, {method: 'DELETE'})));
+  $('deadmsg').textContent = 'deleted ' + d.length; loadDead();
 }
 async function replay(id) { await post('/dead/' + id + '/replay'); loadDead(); }
+const loadedAt = Date.now();
 const es = new EventSource('/events');  // browser resumes with Last-Event-ID
 es.onmessage = m => {
   const e = JSON.parse(m.data);
   $('log').textContent = `${new Date(e.ts * 1000).toLocaleTimeString()} ${e.kind} ${e.body}\n` + $('log').textContent;
   if (['dead', 'replay'].includes(e.kind)) loadDead();
-  window.graph && graph.onEvent(e);
+  onChat(e); onCreate(e);
+  if (e.ts * 1000 > loadedAt - 1500) window.graph && graph.onEvent(e);  // do not animate history replayed on page load
   loadAgents();
 };
-fetch('/agents/types').then(r => r.json()).then(t => $('xtype').innerHTML = t.map(n => `<option>${n}</option>`).join(''));
+fetch('/agents/types?detail=true').then(r => r.json()).then(t => $('xtype').innerHTML =  // add-ons only: core agents are the factory's
+  t.filter(x => x.home === 'external').map(x => `<option value="${esc(x.name)}">${esc(x.name)}</option>`).join(''));
 loadAgents(); loadDead();
 </script></body></html>

@@ -21,6 +21,8 @@ class State(TypedDict, total=False):
     retryable: bool
     external: bool
     park: bool
+    a2a: dict  # delivery: A2A task/context/agent of the answer
+    conv: dict  # router: the input_required task a reply continues
 def build(bus: Bus, nodes: dict, edges: list[tuple], branches: dict[str, tuple]):
     """nodes: name -> async fn(state) -> partial state. edges: (src, dst). branches: src -> (route_fn, [dst, ...])."""
     g = StateGraph(State)

@@ -112,6 +112,27 @@ async def test_replay_dead(make_bus, topic):
     assert box.got[1].id == mid
 
 
+async def test_delete_dead(make_bus, topic):
+    bus = make_bus()
+    box = Box(bus, "fatal")
+    bus.subscribe(topic, box, "g")
+    await bus.start()
+    mid = await bus.publish(topic, {})
+    await until(lambda: box.got)
+    await asyncio.sleep(0.1)
+    assert await bus.delete_dead(mid) is True
+    assert await bus.delete_dead(mid) is False  # gone: a second delete finds nothing
+    await bus.replay_dead(mid)  # a deleted dead letter cannot come back
+    await asyncio.sleep(0.3)
+    assert len(box.got) == 1
+
+
+async def test_delete_dead_refuses_a_live_message(make_bus, topic):
+    bus = make_bus()
+    mid = await bus.publish(topic, {})  # pending, not dead
+    assert await bus.delete_dead(mid) is False
+
+
 async def test_wildcard_subscription(make_bus, topic):
     bus = make_bus()
     box = Box(bus)

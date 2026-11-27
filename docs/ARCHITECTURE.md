@@ -97,6 +97,19 @@ While an external agent is down its messages are parked on the bus: state `pendi
 Registration is `POST /agents/external {url}`: the core fetches the Agent Card, rejects anything that is not an A2A card with 400, and stores the agent with `kind=external` and its `url`. The agent runs with `uv run python -m src.agents.external <agent_type> --port 9300`. `GET /agents` returns `kind`, `status` and `queued` (messages parked for that agent). Parked messages are released by the park timer in delivery (`EXTERNAL_PARK_RETRY`) once the agent answers again; order is not strictly FIFO (see `docs/TODO.md`).
 
 Launch from the UI: `POST /agents/external/launch {type, port}` validates the type against the agent registry and the port (1024-65535, not in use), spawns the runner with `start_new_session=True` (own process group, so it survives a core restart and is outside the core's supervision), writes stdout/stderr to `runtime/<type>-<port>.log` and the pid to `runtime/<port>.pid` (`runtime/` sits next to the DB and is gitignored), waits for the Agent Card and registers by URL as above. Launching again on the same URL reuses the same agent row. `POST /agents/external/{id}/stop` reads the pidfile, checks the pid is still a `src.agents.external` process, and kills that process group, then marks the agent `down`. With no pidfile (agent started from the CLI) it returns 409. `GET /agents/types` feeds the UI select.
+## A2A protocol alignment (`src/a2a_layer/`)
+Agents speak A2A ([specification](https://a2a-protocol.org/latest/specification/)); only `src/a2a_layer/` touches the SDK. How a skill's `run()` ends maps onto the spec's task states, and the orchestrator treats them as the spec intends:
+
+| Skill outcome | A2A task | Bus / UI |
+|---|---|---|
+| returns text | `TASK_STATE_COMPLETED`, the text as an artifact named `result` | result `done` |
+| raises `Rejected` (outside its feature set) | `TASK_STATE_REJECTED` with the reason in the status message | result `rejected`: an answer, acked, never a dead letter |
+| raises `NeedsInput` (one detail missing) | `TASK_STATE_INPUT_REQUIRED` with the question | result `input_required`; the UI's Reply sends `reply_to`, the router skips planning and sends the answer to the same agent with the same `taskId` and `contextId` (multi-turn). A second answer that still misses the detail is `REJECTED` |
+| raises `AgentError` | `TASK_STATE_FAILED`; retryability in the status message metadata under the retry extension | retry with backoff, then dead letter |
+| transport error / timeout | (no task) | managed: retry, then dead; external: parked until the agent is back |
+
+The spec has no field for whether a failed task may be retried, so every Agent Card declares an extension under `capabilities.extensions` (`RETRY_EXTENSION` in `card.py`, `required: false`): failed tasks carry `{"<uri>": {"retryable": bool}}` in the status message metadata. Clients that do not know it still see a normal failed task; ours read the metadata, and fall back to the older `retryable:` / `fatal:` text prefix for agents that do not declare the extension. Protocol errors (bad request, unknown task) stay JSON-RPC errors from the SDK. Tests: `tests/test_protocol.py`.
+
 ## Planner and orchestrator graph
 The router asks a `Planner` (`LayaPlanner` default: one `choice` question with a `none` option and the agents' examples, variant C; `OpenAICompatPlanner`, `StubPlanner` for tests) which agent type fits the text. If the planner is unreachable the request is parked on the bus, never dead; if it returns no type the message is dead with `no_route`. Router and delivery are LangGraphs; see `docs/orchestrator-graph.md` for the Mermaid drawing.
 ## Single source of truth

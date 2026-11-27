@@ -1,0 +1,24 @@
+---
+title: Agent to agent - d20 emails its roll through email_router
+---
+sequenceDiagram
+    autonumber
+    participant D as delivery (core)
+    participant DICE as d20 add-on (own process)
+    participant CORE as core API (GET /agents)
+    participant MAIL as email_router agent (core, started at boot)
+    participant OS as macOS Notification Center
+
+    D->>DICE: A2A SendMessage "roll 2d6+3 and email it to sales"
+    DICE->>DICE: roll the text before "email": 2d6+3 = 12
+    DICE->>CORE: which live agent serves email_router?
+    CORE-->>DICE: http://127.0.0.1:<port>
+    DICE->>MAIL: A2A SendMessage 'email to sales {"from": "d20", "body": "2d6+3: [4, 5] +3 = 12"}'<br/>(new task, fresh message id)
+    MAIL->>MAIL: parse envelope, pick team: sales
+    MAIL->>OS: osascript display notification (texts passed as argv)
+    MAIL-->>DICE: Task COMPLETED "email routed to sales ... (notification sent)"
+    DICE-->>D: Task COMPLETED "roll" + "email: ..."
+    alt email_router down or asks a question
+        MAIL--xDICE: unreachable / INPUT_REQUIRED
+        DICE-->>D: Task COMPLETED with the roll + "email not sent (status)"
+    end

@@ -1,0 +1,22 @@
+---
+title: Routing - the cascade planner (PLANNER=cascade)
+---
+flowchart TD
+    req["request text"] --> cat["catalog(): agent types, descriptions, EXAMPLES<br/>from live Agent Cards (external cards cached 30 s)"]
+    cat --> laya{"Laya<br/>choice question incl. 'none'"}
+    laya -->|"picked a type, confidence >= CASCADE_FLOOR (0.7)"| use["use Laya's type"]
+    laya -->|"picked a type below the floor"| oai{"OpenAI-compatible model<br/>OPENAI_PROMPT strict | best_guess"}
+    laya -->|"'none' (never trusted alone)"| oai
+    laya -->|unreachable| oai
+    oai -->|type| use2["use OpenAI's type"]
+    oai -->|none| noroute["dead letter: no_route"]
+    oai -->|"unreachable, Laya answered"| stands["Laya's answer stands<br/>(a type, or none = no_route)"]
+    stands --> match
+    oai -->|"unreachable, Laya down too"| parkp["park the request on the bus<br/>(PLANNER_PARK_RETRY), never dead"]
+    use --> match["match: live agent of that type?"]
+    use2 --> match
+    match -->|yes| dispatch["publish work.&lt;agent_id&gt;"]
+    match -->|no| create["publish factory.create, retry until agent.up"]
+    plan_event[("events kind=plan:<br/>per-option probabilities, chosen type")]
+    laya -.-> plan_event
+    oai -.-> plan_event

@@ -1,0 +1,27 @@
+---
+title: Bus topics - who publishes, who consumes
+---
+flowchart LR
+    ui[ui.app]
+    router[orchestrator.router]
+    delivery[orchestrator.delivery]
+    factory[factory]
+
+    t1[/"request.new<br/>{message_id, text, reply_to?}"/]
+    t2[/"work.&lt;agent_id&gt;<br/>{message_id, task_id, text, a2a_task_id?, a2a_context_id?}"/]
+    t3[/"factory.create<br/>{goal_prompt, request_id, skills?}"/]
+    t4[/"result.&lt;task_id&gt;<br/>{message_id, status, text}"/]
+    t5[/"agent.up / agent.down"/]
+    t6[/"event.* (incl. event.orchestrator.step)"/]
+
+    ui -->|publish| t1 -->|consume group router| router
+    router -->|publish| t2 -->|consume group delivery| delivery
+    router -->|publish, first attempt only| t3
+    ui -->|publish: Create agent| t3
+    t3 -->|consume group factory| factory
+    delivery -->|publish| t4 -->|consume group ui| ui
+    factory -->|publish| t5
+    router -.->|publish| t6
+    delivery -.->|publish| t6
+    t5 -.-> ui
+    t6 -.->|SSE| ui

@@ -6,7 +6,7 @@ The `choice` variants add a "none" option: picking it, or a confidence under the
 import asyncio
 import statistics
 from src import config
-from .base import Planner, PlannerUnavailable, post_json
+from .base import Planner, PlannerUnavailable, last_decision, post_json
 NONE = "none"
 NONE_DESC = "Anything else: greetings, chit-chat, general knowledge, or a request none of the other agents can do."
 MAX_TEXT = 1000  # chars of the request sent to Laya
@@ -41,6 +41,7 @@ class LayaPlanner(Planner):
             except (KeyError, TypeError, ValueError) as e:
                 raise PlannerUnavailable(f"unusable answer for {name}") from e
         best = max(scores, key=scores.get)
+        last_decision.set({"variant": "A", "scores": scores, "threshold": self.threshold})
         return [best] if scores[best] >= self.threshold else []
     async def _choose(self, text, agent_types, examples):
         criteria = {n: d for n, d in agent_types.items() if n != NONE}  # long option text gets truncated by Laya: examples go in the question
@@ -59,6 +60,7 @@ class LayaPlanner(Planner):
             raise PlannerUnavailable("unusable choice answer") from e
         if choice not in criteria:
             raise PlannerUnavailable(f"unknown label {choice!r}")
+        last_decision.set({"variant": self.variant, "choice": choice, "confidence": conf, "probabilities": a.get("probabilities"), "options": list(criteria)})
         return choice, conf
     async def _floor(self, agent_types, examples) -> dict[str, float]:
         """Per type: 0.8 x the lower quartile of the confidence Laya gives that type's own examples with that example left out."""

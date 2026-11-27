@@ -1,4 +1,5 @@
 """park(): pending with not_before, no attempt consumed. External-agent parking in delivery. Both bus backends."""
+import json
 import asyncio
 import socket
 import time
@@ -164,12 +165,19 @@ async def test_external_park_ttl_expiry_goes_dead(ext_env, monkeypatch):
     assert await e.bus.queued(topics.work(e.id)) == 0
 
 
-async def test_external_fatal_error_goes_dead_immediately(ext_env):
+async def test_external_rejected_request_is_an_answer_not_a_dead_letter(ext_env):
+    """grocery_price declines an unknown item: A2A TASK_STATE_REJECTED -> result 'rejected', acked, never dead."""
     e = ext_env
     e.register()
     await e.ext.start()
-    _, bus_id = await e.send("price of unobtainium")  # grocery_price raises a fatal AgentError
-    await until(lambda: [x for x in e.dead() if x["ref_id"] == bus_id], 5)
+    mid, _ = await e.send("price of unobtainium")
+    def result():  # the result.* publish event (both bus backends write events)
+        for x in db.list_events(e.conn):
+            b = json.loads(x["body"] or "{}")
+            if x["kind"] == "publish" and b.get("topic", "").startswith("result.") and b["payload"].get("message_id") == mid:
+                return b["payload"]
+    await until(result, 5)
+    assert result()["status"] == "rejected" and "can't help" in result()["text"] and not e.dead()
 
 
 async def test_managed_unreachable_still_retries_then_dead(ext_env):

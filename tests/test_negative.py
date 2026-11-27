@@ -9,8 +9,8 @@ import uvicorn
 
 from src import config
 from src.agents import AgentError
-from src.agents.funds.agent import run as funds_run
-from src.agents.queue_handler.agent import run as queue_run
+from src.agents.internal.funds.agent import run as funds_run
+from src.agents.internal.queue_handler.agent import run as queue_run
 from src.bus.sqlite_bus import SqliteBus
 from src.factory.factory import Factory
 from src.orchestrator import router as router_mod

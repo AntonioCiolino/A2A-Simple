@@ -48,6 +48,10 @@ class Bus(ABC):
     async def replay_dead(self, msg_id: str) -> None: ...
 
     @abstractmethod
+    async def delete_dead(self, msg_id: str) -> bool:
+        """Drop one dead letter for good. True when it existed. Only dead letters can be deleted."""
+
+    @abstractmethod
     async def start(self) -> None: ...
 
     @abstractmethod

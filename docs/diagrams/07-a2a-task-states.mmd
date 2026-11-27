@@ -1,0 +1,19 @@
+---
+title: How an agent's run() ends, as A2A task states and bus outcomes
+---
+flowchart LR
+    run["run(input) in agent.py"]
+    run -->|returns text| C["TASK_STATE_COMPLETED<br/>artifact 'result'"]
+    run -->|raises Rejected| RJ["TASK_STATE_REJECTED<br/>outside its feature set"]
+    run -->|raises NeedsInput| IR["TASK_STATE_INPUT_REQUIRED<br/>question in status message"]
+    run -->|raises AgentError| FL["TASK_STATE_FAILED<br/>retry extension: {retryable: bool}"]
+    net["transport error / timeout"] --> UN["no task: unreachable"]
+
+    C --> done["result done, ack"]
+    RJ --> answer["result rejected: an answer, acked, never a dead letter"]
+    IR --> ask["result input_required: UI Reply continues the same task"]
+    IR -->|second unhelpful answer| RJ
+    FL -->|retryable| retry["nack: retry with backoff, then dead letter"]
+    FL -->|fatal| dead["dead letter"]
+    UN -->|managed agent| retry
+    UN -->|external agent| park["parked until the agent is back"]

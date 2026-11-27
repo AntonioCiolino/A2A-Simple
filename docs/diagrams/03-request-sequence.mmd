@@ -1,0 +1,36 @@
+---
+title: A request end to end - "price of milk" when no agent exists yet
+---
+sequenceDiagram
+    autonumber
+    actor U as User
+    participant UI as ui.app
+    participant B as Bus
+    participant R as router
+    participant P as planner (Laya, OpenAI)
+    participant F as factory
+    participant D as delivery
+    participant A as grocery_price agent
+
+    U->>UI: POST /messages "price of milk"
+    UI->>B: publish request.new (stored before return)
+    B->>R: deliver (group router)
+    R->>P: plan(text, descriptions + examples from Agent Cards)
+    P-->>R: grocery_price
+    R->>R: match: no live grocery_price agent
+    R->>B: publish factory.create
+    R-->>B: nack no_route (retryable): redelivered with backoff
+    B->>F: deliver factory.create
+    F->>A: spawn uvicorn A2A server on a free port
+    F->>B: publish agent.up
+    B->>R: redeliver request.new
+    R->>P: plan
+    P-->>R: grocery_price
+    R->>R: match: grocery_price agent is up
+    R->>B: publish work.<agent_id>, ack request.new
+    B->>D: deliver (group delivery)
+    D->>A: A2A SendMessage (message_id = idempotency key)
+    A-->>D: Task COMPLETED, artifact "milk costs $1.20"
+    D->>B: publish result.<task_id> {status: done}, ack work
+    B->>UI: deliver result.* (group ui)
+    UI-->>U: SSE: reply shown above the composer

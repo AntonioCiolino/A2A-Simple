@@ -1,0 +1,23 @@
+---
+title: Bus message states (the single source of truth)
+---
+stateDiagram-v2
+    [*] --> pending: publish (stored before it returns)
+    pending --> in_flight: consumer takes it
+    in_flight --> done: ack
+    in_flight --> pending: nack retryable<br/>attempts + 1, backoff = BACKOFF_BASE * 2^attempts
+    in_flight --> pending: visibility timeout (consumer died)
+    in_flight --> parked: park (external agent down, planner down)<br/>no attempt consumed
+    parked --> in_flight: park timer (EXTERNAL_PARK_RETRY) probes again
+    parked --> dead: park TTL expired (EXTERNAL_PARK_TTL)
+    in_flight --> dead: nack fatal, or attempts >= MAX_RETRIES
+    dead --> pending: Replay (UI / API)
+    dead --> [*]: Delete
+    done --> [*]
+    note right of parked
+        Stored as pending with a later not_before.
+        Shown as a separate state here for clarity.
+    end note
+    note right of in_flight
+        On reboot every in_flight message is reset to pending.
+    end note

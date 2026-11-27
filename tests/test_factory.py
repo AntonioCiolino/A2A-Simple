@@ -80,3 +80,54 @@ async def test_health_check_respawns_dead_agent(env):
     await task
     assert await f.health_check() == [info["agent_id"]]
     assert (await send(info["url"], "m4", "price of milk"))[0] == "completed"
+def events(conn, kind, ref):
+    return [e for e in db.list_events(conn) if e["kind"] == kind and e["ref_id"] == ref]
+async def test_ui_create_starts_an_agent_and_says_so(env):
+    bus, f, _ = env
+    await f.start()
+    await bus.publish(topics.FACTORY_CREATE, {"goal_prompt": "grocery prices", "request_id": "r1"})
+    assert await until(lambda: events(f.conn, "create_done", "r1"))
+    assert len([a for a in db.list_agents(f.conn) if a["status"] == "up"]) == 1
+async def test_ui_create_reuses_a_live_agent_of_that_type(env):
+    bus, f, _ = env
+    first = await f.create_agent("grocery prices")
+    await f.start()
+    await bus.publish(topics.FACTORY_CREATE, {"goal_prompt": "grocery prices", "request_id": "r2"})
+    assert await until(lambda: events(f.conn, "create_reused", "r2"))
+    assert '"' + first["agent_id"] + '"' in events(f.conn, "create_reused", "r2")[0]["body"]
+    assert [a["id"] for a in db.list_agents(f.conn)] == [first["agent_id"]]  # no second instance
+async def test_ui_create_with_no_fitting_type_reports_why(env):
+    bus, f, _ = env
+    await f.start()
+    await bus.publish(topics.FACTORY_CREATE, {"goal_prompt": "paint my fence", "request_id": "r3"})
+    assert await until(lambda: events(f.conn, "create_failed", "r3"))
+    assert db.list_agents(f.conn) == []
+async def test_router_create_with_a_planned_type_always_starts_one(env):
+    bus, f, _ = env
+    await f.start()
+    await bus.publish(topics.FACTORY_CREATE, {"goal_prompt": "x", "request_id": "r4", "skills": ["funds"]})
+    assert await until(lambda: events(f.conn, "create_done", "r4"))
+async def test_factory_plans_with_card_examples(env):
+    bus, f, _ = env
+    seen = {}
+    class Spy:
+        async def plan(self, text, types, examples=None):
+            seen.update(types=types, examples=examples)
+            return []
+    f.planner = Spy()
+    await f.create_agent("anything")
+    assert seen["examples"] and set(seen["examples"]) <= set(seen["types"]) and "funds" in seen["examples"]
+async def test_core_agents_start_at_boot_once(db_path):
+    """email_router is a core agent (AUTOSTART): booting starts one; a second boot reuses it instead of adding another."""
+    bus = SqliteBus(db.connect(db_path), poll=0.05)
+    f = Factory(bus, db_path, planner=stub(), autostart=True)
+    await f.start()
+    try:
+        rows = [r for r in db.list_agents(f.conn) if r["id"].startswith("email_router-")]
+        assert len(rows) == 1 and rows[0]["status"] == "up" and rows[0]["kind"] == "managed"
+        status, text, _ = await send(f"http://127.0.0.1:{rows[0]['port']}", "m1", "email to sales")
+        assert status == "completed" and text.startswith("email routed to sales")
+        assert await f.start_core() == []  # already running: nothing new
+    finally:
+        await f.close()
+        await bus.close()

@@ -1,16 +1,16 @@
-"""A2A agent server: Agent Card + an executor that runs the skill matching the incoming text."""
+"""A2A agent server: Agent Card + an executor that runs the skill matching the incoming text.
+How a skill ends maps onto A2A task states (see src/agents/__init__.py):
+completed (result as an artifact) | rejected | input_required (multi-turn: the answer continues the task) | failed."""
 import json
-
 from starlette.applications import Starlette
-from a2a.helpers import new_task_from_user_message, new_text_part
+from a2a.helpers import get_message_text, new_task_from_user_message, new_text_part
 from a2a.server.agent_execution import AgentExecutor
 from a2a.server.request_handlers import DefaultRequestHandlerV2
 from a2a.server.routes import create_agent_card_routes, create_jsonrpc_routes
 from a2a.server.tasks import InMemoryTaskStore, TaskUpdater
-
-from src.agents import AgentError
+from src.agents import AgentError, NeedsInput, Rejected
 from src.store import db
-from .card import make_card
+from .card import RETRY_EXTENSION, make_card
 
 
 def pick_skill(skills, text: str):
@@ -18,6 +18,16 @@ def pick_skill(skills, text: str):
     if len(skills) == 1:
         return skills[0]
     return next((s for s in skills if s.NAME in text.lower()), None)
+
+
+def conversation(task, latest: str) -> str:
+    """For a follow-up on an input_required task: the user's earlier turns plus the answer, one per line."""
+    if task is None:
+        return latest
+    turns = [get_message_text(m) for m in task.history if m.role == 1]  # ROLE_USER
+    if not turns or turns[-1] != latest:
+        turns.append(latest)
+    return "\n".join(turns)
 
 
 class SkillExecutor(AgentExecutor):
@@ -28,29 +38,48 @@ class SkillExecutor(AgentExecutor):
         row = self.conn.execute("SELECT body FROM results WHERE message_id=?", (mid,)).fetchone()
         return json.loads(row[0]) if row else None
 
-    def _store(self, mid, state, text):
-        self.conn.execute("INSERT OR REPLACE INTO results (message_id, body) VALUES (?,?)",
-                          (mid, json.dumps({"state": state, "text": text})))
+    def _store(self, mid, done):
+        self.conn.execute("INSERT OR REPLACE INTO results (message_id, body) VALUES (?,?)", (mid, json.dumps(done)))
         self.conn.commit()
 
+    async def _run(self, text, asked_before: bool) -> dict:
+        skill = pick_skill(self.skills, text)
+        try:
+            if skill is None:
+                raise Rejected("no skill of this agent matches the request")
+            return {"state": "completed", "text": await skill.run(text)}
+        except NeedsInput as e:
+            if asked_before:  # asked once already and the answer did not help: decline instead of asking forever
+                return {"state": "rejected", "text": f"still missing what I need: {e}"}
+            return {"state": "input_required", "text": str(e)}
+        except Rejected as e:
+            return {"state": "rejected", "text": str(e)}
+        except AgentError as e:
+            return {"state": "failed", "text": f"{'retryable' if e.retryable else 'fatal'}:{e}", "retryable": e.retryable}
+        except Exception as e:  # unexpected skill crash: treat as fatal
+            return {"state": "failed", "text": f"fatal:{e}", "retryable": False}
+
     async def execute(self, context, event_queue):
-        msg = context.message
-        await event_queue.enqueue_event(new_task_from_user_message(msg))
+        msg, task = context.message, context.current_task
+        if task is None:
+            await event_queue.enqueue_event(new_task_from_user_message(msg))
         up = TaskUpdater(event_queue, context.task_id, context.context_id)
         done = self._stored(msg.message_id)  # duplicate delivery: return the stored result, run nothing
         if done is None:
-            skill = pick_skill(self.skills, context.get_user_input())
-            try:
-                if skill is None:
-                    raise AgentError("no skill matches the request", retryable=False)
-                done = {"state": "completed", "text": await skill.run(context.get_user_input())}
-            except AgentError as e:
-                done = {"state": "failed", "text": f"{'retryable' if e.retryable else 'fatal'}:{e}"}
-            except Exception as e:  # unexpected skill crash: treat as fatal
-                done = {"state": "failed", "text": f"fatal:{e}"}
-            self._store(msg.message_id, done["state"], done["text"])
+            done = await self._run(conversation(task, context.get_user_input()), asked_before=task is not None)
+            self._store(msg.message_id, done)
+        if done["state"] == "completed":  # the output is an artifact; the status carries no payload
+            await up.add_artifact([new_text_part(done["text"])], name="result")
+            await up.complete()
+            return
         reply = up.new_agent_message([new_text_part(done["text"])])
-        await (up.complete(reply) if done["state"] == "completed" else up.failed(reply))
+        if done["state"] == "failed":
+            reply.metadata.update({RETRY_EXTENSION: {"retryable": bool(done.get("retryable"))}})
+            await up.failed(reply)
+        elif done["state"] == "rejected":
+            await up.reject(reply)
+        else:
+            await up.requires_input(reply)
 
     async def cancel(self, context, event_queue):
         await TaskUpdater(event_queue, context.task_id, context.context_id).cancel()

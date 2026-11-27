@@ -11,19 +11,22 @@ from src.bus import topics
 from src.bus.bus import Bus, Message
 from src.agents import all_agent_types
 from src.store import db
-from src.orchestrator.planner import agent_types, make_planner
+from src.orchestrator.planner import catalog, make_planner
 from .spec import AgentSpec
 HOST = "127.0.0.1"
 class Factory:
-    def __init__(self, bus: Bus, db_path: str | None = None, health_interval: float = 5.0, planner=None):
+    def __init__(self, bus: Bus, db_path: str | None = None, health_interval: float = 5.0, planner=None, autostart: bool | None = None):
         self.bus, self.db_path, self.health_interval = bus, db_path, health_interval
+        self.autostart = config.AUTOSTART if autostart is None else autostart
         self.planner = planner or make_planner()
         self.conn = db.connect(db_path)
         self.live: dict[str, tuple[uvicorn.Server, asyncio.Task]] = {}
         self._health: asyncio.Task | None = None
     async def start(self) -> None:
-        """Boot: bring back every stored agent, listen for factory.create, start the health loop."""
+        """Boot: bring back every stored agent, start the core agent types, listen for factory.create, start the health loop."""
         await self.restore_all()
+        if self.autostart:
+            await self.start_core()
         self.bus.subscribe(topics.FACTORY_CREATE, self._on_create, "factory")
         self._health = asyncio.create_task(self._health_loop())
     async def close(self) -> None:
@@ -32,8 +35,20 @@ class Factory:
         for agent_id in list(self.live):
             await self._shutdown(agent_id)
     # --- public API ---
+    async def plan_type(self, goal_prompt: str) -> list[str]:
+        """Which agent type fits a goal: same input as the router (descriptions and examples from the Agent Cards),
+        limited to the types this factory can start."""
+        types, examples = await catalog(self.conn)
+        mine = {t.NAME for t in all_agent_types()}
+        return await self.planner.plan(goal_prompt, {k: v for k, v in types.items() if k in mine}, {k: v for k, v in examples.items() if k in mine})
+    def live_agent_of(self, agent_type: str) -> str | None:
+        """Id of an agent that is up and serves `agent_type` (managed or external), or None."""
+        for row in db.list_agents(self.conn):
+            if row["status"] == "up" and agent_type in json.loads(row["spec_json"]).get("skills", []):
+                return row["id"]
+        return None
     async def create_agent(self, goal_prompt: str, skills: list[str] | None = None, name: str | None = None) -> dict | None:
-        skills = await self.planner.plan(goal_prompt, agent_types()) if skills is None else skills
+        skills = await self.plan_type(goal_prompt) if skills is None else skills
         if not skills:
             return None
         agent_id = f"{skills[0]}-{uuid.uuid4().hex[:6]}"
@@ -51,6 +66,16 @@ class Factory:
         return await self._spawn(agent_id)
     async def restore_all(self) -> list[dict]:
         return [await self.respawn(r["id"]) for r in db.list_agents(self.conn) if r["kind"] != "external"]
+    async def start_core(self) -> list[str]:
+        """Core agent types (AUTOSTART = True, e.g. email_router) always run: start one of each that has no live agent."""
+        started = []
+        for t in all_agent_types():
+            if getattr(t, "AUTOSTART", False) and not self.live_agent_of(t.NAME):
+                info = await self.create_agent(t.DESCRIPTION, [t.NAME])
+                db.add_event(self.conn, "create_done", None, {"agent_id": info["agent_id"], "type": t.NAME, "goal_prompt": "core agent, started at boot"})
+                started.append(info["agent_id"])
+        return started
+
     async def health_check(self) -> list[str]:
         """Respawn agents marked 'up' whose server is gone or does not serve its card. Returns respawned ids."""
         revived = []
@@ -130,9 +155,25 @@ class Factory:
             except Exception as e:
                 db.add_event(self.conn, "factory.health_error", None, str(e))
     async def _on_create(self, msg: Message) -> None:
+        """factory.create. From the router it carries the planned type (no agent of it is running). From the UI it
+        carries only a goal: plan it, and reuse a live agent of that type instead of starting a second one.
+        Every outcome is recorded as an event (create_done / create_reused / create_failed) so the UI can show it."""
+        p, rid = msg.payload, msg.payload.get("request_id")
         try:
-            # the router sends the type it already planned; None (no type fits): publish nothing, just ack
-            await self.create_agent(msg.payload["goal_prompt"], msg.payload.get("skills"))
+            skills = p.get("skills")
+            if skills is None:
+                skills = await self.plan_type(p["goal_prompt"])
+                live = skills and self.live_agent_of(skills[0])
+                if live:
+                    db.add_event(self.conn, "create_reused", rid, {"agent_id": live, "type": skills[0], "goal_prompt": p["goal_prompt"]})
+                    await self.bus.ack(msg.id)
+                    return
+            info = await self.create_agent(p["goal_prompt"], skills) if skills else None
+            if info:
+                db.add_event(self.conn, "create_done", rid, {"agent_id": info["agent_id"], "type": info["skills"][0], "goal_prompt": p["goal_prompt"]})
+            else:
+                db.add_event(self.conn, "create_failed", rid, {"goal_prompt": p["goal_prompt"],
+                                                              "reason": "no agent type can do this; the factory only starts the built-in types"})
         except Exception as e:
             await self.bus.nack(msg.id, str(e), True)
             return

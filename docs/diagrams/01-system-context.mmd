@@ -1,0 +1,56 @@
+---
+title: A2A Simple - system context
+---
+flowchart LR
+    user([User]) -->|HTTP + SSE| ui
+
+    subgraph core["Core process (uv run python -m src.main)"]
+        ui["ui.app<br/>FastAPI + D3 graph"]
+        bus[("Message bus<br/>SQLite (default) | Redis Streams")]
+        subgraph orch["Orchestrator (LangGraph)"]
+            router["router<br/>request.new"]
+            delivery["delivery<br/>work.*"]
+            planner{{"planner<br/>cascade: Laya then OpenAI"}}
+        end
+        factory["factory<br/>starts managed agents"]
+        subgraph managed["Managed agents (one port each, in-process)"]
+            m1[grocery_price]
+            m2[route_call]
+            m3[funds]
+            m4[queue_handler]
+            m5[boom]
+            m6["email_router<br/>(core, started at boot)"]
+        end
+        store[("SQLite a2a.db<br/>agents, events, results,<br/>funds, queue_items")]
+    end
+
+    subgraph ext["Add-ons (own processes)"]
+        d20[d20]
+    end
+
+    laya(["Laya<br/>local classifier"])
+    openai(["OpenAI API"])
+    mac(["macOS<br/>Notification Center"])
+
+    ui <--> bus
+    router <--> bus
+    delivery <--> bus
+    factory <--> bus
+    router --> planner
+    planner --> laya
+    planner -.->|unsure or none| openai
+    factory -->|spawn| managed
+    delivery -->|A2A JSON-RPC| managed
+    delivery -->|A2A JSON-RPC| ext
+    d20 -.->|GET /agents: where is email_router?| ui
+    d20 -->|A2A: email the roll| m6
+    m6 -->|osascript| mac
+    bus -.-|SQLite backend| store
+    factory -.->|agents table| store
+    m3 -.-> store
+    m4 -.-> store
+
+    classDef extc fill:#fff4e0,stroke:#d98e04
+    classDef svc fill:#eef4ff,stroke:#3b6fd8
+    class d20 extc
+    class laya,openai,mac svc

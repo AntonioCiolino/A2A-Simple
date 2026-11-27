@@ -2,8 +2,8 @@
 import asyncio
 import os
 import sys
-from src.agents import funds
-from src.agents.external import main
+from src.agents.internal import funds
+from src.agents.external.__main__ import main
 real = funds.run
 async def slow(text):
     marker = os.environ["SLOW_MARKER"]
