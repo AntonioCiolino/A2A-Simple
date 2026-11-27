@@ -1,0 +1,64 @@
+# A2A Demo System
+
+A small Agent-to-Agent (A2A) system: a web UI, a message bus, an orchestrator, and a factory that spawns mock agents on demand. Messages survive errors and restarts. Design: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Checklist: [docs/PLAN.md](docs/PLAN.md).
+
+## Setup
+
+Requires [uv](https://docs.astral.sh/uv/) (Python 3.12).
+
+```
+uv sync
+```
+
+## Run
+
+```
+uv run python -m src.main
+```
+
+Open http://localhost:8000 (`UI_PORT` changes the port). State is stored in `./a2a.db` (`A2A_DB` changes the path).
+
+## Test
+
+```
+uv run pytest
+```
+
+## Message bus backend
+
+`BUS_BACKEND` selects the bus. SQLite is the default and is easier to debug. Redis Streams is the swap-in.
+
+```
+BUS_BACKEND=sqlite uv run python -m src.main   # default
+docker compose up -d redis                     # Redis with AOF, appendfsync always
+BUS_BACKEND=redis uv run python -m src.main    # REDIS_URL defaults to redis://localhost:6379
+```
+
+Other settings are in `src/config.py`: `MAX_RETRIES`, `BACKOFF_BASE`, `VISIBILITY_TIMEOUT`, `AGENT_BASE_PORT`.
+
+## Directory tour
+
+| Path | Role | Requirement |
+|---|---|---|
+| `src/ui/` | FastAPI app and `static/index.html` | 1. Top-level UI |
+| `src/a2a_layer/` | A2A agent card, server and client (the only code that imports the SDK) | 2. A2A protocol |
+| `src/bus/` | Bus interface, topics, SQLite and Redis backends | 2/3. Agentic messaging |
+| `src/orchestrator/` | `router.py` picks an agent, `delivery.py` sends, retries and dead-letters | 3. Orchestrator |
+| `src/factory/` | `AgentSpec`, spawn, stop, restore and respawn agents | 4. Task factory |
+| `src/agents/` | Mock agent types: `grocery_price`, `route_call`, `funds`, `boom`, `queue_handler` | 4. Mock skills |
+| `src/store/` | SQLite schema and message state | 5. Sad paths, reboot persistence |
+| `src/config.py`, `src/main.py` | Settings and the single entry point | |
+| `tests/` | Unit, sad-path and agent tests | 5. Verification |
+| `docs/` | Architecture, plan, demo output | |
+| `scripts/` | Demo scripts | |
+
+## Demo script
+
+1. Ask "price of milk". No agent exists, so the factory spawns one and the answer returns.
+2. Ask it to route a call. A second agent appears.
+3. Add and remove funds.
+4. Trigger the error skill. Watch the retry, then the dead letter. Replay it.
+5. Kill the server mid-queue, restart, and show the messages complete.
+6. Set `BUS_BACKEND=redis`, restart, and repeat step 5. Same behavior, different bus. Discuss the `appendfsync` trade-off here.
+
+A recorded run is in [docs/demo-output.txt](docs/demo-output.txt). Scripts are in [scripts/](scripts/).
