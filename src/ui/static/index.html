@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>A2A demo</title>
+<style>
+  /* Restyle here: one block per section. */
+  body { font: 14px system-ui, sans-serif; margin: 0; background: #f4f4f6; color: #222; }
+  main { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 12px; }
+  section { background: #fff; border: 1px solid #ddd; border-radius: 6px; padding: 10px; }
+  h2 { margin: 0 0 8px; font-size: 15px; }
+  input { width: 70%; padding: 4px; }
+  pre, ul { margin: 6px 0 0; padding-left: 16px; max-height: 260px; overflow: auto; font-size: 12px; }
+  pre { padding: 0; }
+  #events { grid-column: 1 / 3; }
+</style></head>
+<body><main>
+<section id="send"><h2>Send a message</h2>
+  <input id="msg" placeholder="price of milk"> <button onclick="send()">Send</button>
+  <div id="sent"></div></section>
+<section id="agents"><h2>Agents</h2><button onclick="loadAgents()">Refresh</button><ul id="agentlist"></ul>
+  <input id="goal" placeholder="goal prompt for a new agent"> <button onclick="mk()">Create</button></section>
+<section id="events"><h2>Live events</h2><pre id="log"></pre></section>
+<section id="dead"><h2>Dead letters</h2><ul id="deadlist"></ul></section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const post = (u, b) => fetch(u, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(b || {})}).then(r => r.json());
+async function send() { const r = await post('/messages', {text: $('msg').value}); $('sent').textContent = 'sent ' + r.message_id; $('msg').value = ''; }
+async function mk() { await post('/agents', {goal_prompt: $('goal').value}); $('goal').value = ''; }
+async function loadAgents() {
+  const a = await (await fetch('/agents')).json();
+  $('agentlist').innerHTML = a.map(x => `<li>${x.id} [${x.status}] port ${x.port ?? '-'} ${(x.spec.skills || []).join(',')}</li>`).join('');
+}
+async function loadDead() {
+  const d = await (await fetch('/dead')).json();
+  $('deadlist').innerHTML = d.map(m => `<li>${m.topic} ${JSON.stringify(m.payload)} (${m.last_error}) <button onclick="replay('${m.id}')">Replay</button></li>`).join('');
+}
+async function replay(id) { await post('/dead/' + id + '/replay'); loadDead(); }
+const es = new EventSource('/events');  // browser resumes with Last-Event-ID
+es.onmessage = m => {
+  const e = JSON.parse(m.data);
+  $('log').textContent = `${new Date(e.ts * 1000).toLocaleTimeString()} ${e.kind} ${e.body}\n` + $('log').textContent;
+  if (['dead', 'replay'].includes(e.kind)) loadDead();
+  loadAgents();
+};
+loadAgents(); loadDead();
+</script></body></html>
