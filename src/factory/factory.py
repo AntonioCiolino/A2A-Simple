@@ -43,20 +43,42 @@ class Factory:
         db.set_agent_status(self.conn, agent_id, "down")
         await self.bus.publish(topics.AGENT_DOWN, {"agent_id": agent_id, "reason": reason})
     async def respawn(self, agent_id: str) -> dict:
+        if self._external(agent_id):
+            raise ValueError(f"{agent_id} is external: it runs in its own process")
         await self._shutdown(agent_id)
         return await self._spawn(agent_id)
     async def restore_all(self) -> list[dict]:
-        return [await self.respawn(r["id"]) for r in db.list_agents(self.conn)]
+        return [await self.respawn(r["id"]) for r in db.list_agents(self.conn) if r["kind"] != "external"]
     async def health_check(self) -> list[str]:
         """Respawn agents marked 'up' whose server is gone or does not serve its card. Returns respawned ids."""
         revived = []
         for row in db.list_agents(self.conn):
-            if row["status"] == "up" and not await self._alive(row["id"], row["port"]):
+            if row["kind"] == "external":
+                await self._check_external(row)
+            elif row["status"] == "up" and not await self._alive(row["id"], row["port"]):
                 await self.stop_reason(row["id"], "health check failed")
                 await self.respawn(row["id"])
                 revived.append(row["id"])
         return revived
     # --- internals ---
+    def _external(self, agent_id: str) -> bool:
+        row = db.get_agent(self.conn, agent_id)
+        return row is not None and row["kind"] == "external"
+    async def _check_external(self, row) -> None:
+        """Only probe the card, never spawn. Parked messages are retried by delivery every EXTERNAL_PARK_RETRY."""
+        up = await self._card_ok(row["url"])
+        if up and row["status"] != "up":
+            db.set_agent_status(self.conn, row["id"], "up")
+            await self.bus.publish(topics.AGENT_UP, {"agent_id": row["id"], "url": row["url"], "external": True})
+        elif not up and row["status"] != "down":
+            db.set_agent_status(self.conn, row["id"], "down")
+            await self.stop_reason(row["id"], "external agent unreachable")
+    async def _card_ok(self, url: str) -> bool:
+        try:
+            async with httpx.AsyncClient(timeout=2) as http:
+                return (await http.get(f"{url}/.well-known/agent-card.json")).status_code == 200
+        except Exception:
+            return False
     async def stop_reason(self, agent_id: str, reason: str) -> None:
         await self.bus.publish(topics.AGENT_DOWN, {"agent_id": agent_id, "reason": reason})
     async def _alive(self, agent_id: str, port: int) -> bool:
