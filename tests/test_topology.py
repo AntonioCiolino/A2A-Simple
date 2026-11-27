@@ -49,6 +49,11 @@ async def test_assets_served_and_whitelisted(client):
     assert (await client.get("/static/d3.v7.min.js")).status_code == 200
     assert (await client.get("/static/..%2Fapp.py")).status_code == 404
     assert (await client.get("/static/nope.js")).status_code == 404
+    for name, media in [("graph.js", "text/javascript"), ("icon.svg", "image/svg+xml"), ("icon-180.png", "image/png")]:
+        r = await client.get("/static/" + name)
+        assert r.status_code == 200 and r.headers["content-type"].startswith(media), name
+    page = (await client.get("/")).text
+    assert '<link rel="icon" href="/static/icon.svg"' in page and 'href="/static/icon-180.png"' in page
     assert "System graph" in (await client.get("/")).text
 @pytest.mark.skipif(not shutil.which("node"), reason="node not installed")
 def test_event_to_edge_mapping():

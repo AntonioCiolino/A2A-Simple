@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- A2A demo icon: the live graph in miniature. Producers above the bus, agents below, one A2A message in flight. -->
+  <rect width="64" height="64" rx="14" fill="#0f1115"/>
+  <g stroke="#8b93a7" stroke-width="2">
+    <line x1="17" y1="16" x2="17" y2="32"/><line x1="32" y1="16" x2="32" y2="32"/><line x1="47" y1="16" x2="47" y2="32"/>
+    <line x1="20" y1="32" x2="20" y2="48"/><line x1="44" y1="32" x2="44" y2="48"/>
+  </g>
+  <rect x="7" y="29" width="50" height="6" rx="3" fill="#ffcc66" stroke="#a87d2a" stroke-width="1"/>
+  <circle cx="17" cy="15" r="6" fill="#99ccff"/>
+  <circle cx="32" cy="15" r="6" fill="#99dd99"/>
+  <circle cx="47" cy="15" r="6" fill="#cc99ff"/>
+  <circle cx="20" cy="49" r="7" fill="#ffffff"/>
+  <circle cx="44" cy="49" r="7" fill="#ffffff"/>
+  <path d="M27 49 H37" stroke="#36c9c6" stroke-width="2" stroke-dasharray="2 2"/>
+  <circle cx="32" cy="49" r="3.5" fill="#36c9c6"/>
+</svg>

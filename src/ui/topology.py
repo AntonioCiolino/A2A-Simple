@@ -5,7 +5,7 @@ from fastapi.responses import FileResponse
 from src import config
 router = APIRouter()
 STATIC = Path(__file__).with_name("static")
-ASSETS = {"graph.js", "d3.v7.min.js"}
+ASSETS = {"graph.js": "text/javascript", "d3.v7.min.js": "text/javascript", "icon.svg": "image/svg+xml", "icon-180.png": "image/png"}  # name -> media type
 CORE = ("ui", "bus", "orchestrator", "factory")
 CORE_LINKS = [("ui", "bus"), ("bus", "orchestrator"), ("bus", "factory")]
 ABOUT = {"ui": "Web UI and HTTP API: publishes requests to the bus and streams events and results back",
@@ -38,7 +38,7 @@ async def topology(request: Request) -> dict:
     return build(await route.endpoint(), PLANNERS.get(config.PLANNER, []))
 @router.get("/static/{name}")
 def asset(name: str):
-    """Serves the graph assets (app.py mounts no static dir); whitelist, so no path traversal."""
+    """Serves the graph assets and the app icon (app.py mounts no static dir); whitelist, so no path traversal."""
     if name not in ASSETS:
         raise HTTPException(404, "no such asset")
-    return FileResponse(STATIC / name, media_type="text/javascript")
+    return FileResponse(STATIC / name, media_type=ASSETS[name])
