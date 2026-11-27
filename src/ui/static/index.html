@@ -18,7 +18,8 @@
   <input id="msg" placeholder="price of milk"> <button onclick="send()">Send</button>
   <div id="sent"></div></section>
 <section id="agents"><h2>Agents</h2><button onclick="loadAgents()">Refresh</button><ul id="agentlist"></ul>
-  <input id="goal" placeholder="goal prompt for a new agent"> <button onclick="mk()">Create</button></section>
+  <input id="goal" placeholder="goal prompt for a new agent"> <button onclick="mk()">Create</button>
+  <div>External: <select id="xtype"></select> port <input id="xport" type="number" value="9300" style="width:70px"> <button onclick="launch()">Launch</button> <span id="xmsg"></span></div></section>
 <section id="events"><h2>Live events</h2><pre id="log"></pre></section>
 <section id="dead"><h2>Dead letters</h2><ul id="deadlist"></ul></section>
 </main>
@@ -29,9 +30,17 @@ const $ = id => document.getElementById(id);
 const post = (u, b) => fetch(u, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(b || {})}).then(r => r.json());
 async function send() { const r = await post('/messages', {text: $('msg').value}); $('sent').textContent = 'sent ' + r.message_id; $('msg').value = ''; }
 async function mk() { await post('/agents', {goal_prompt: $('goal').value}); $('goal').value = ''; }
+async function launch() {
+  const r = await fetch('/agents/external/launch', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({type: $('xtype').value, port: +$('xport').value})});
+  $('xmsg').textContent = r.ok ? 'launched' : (await r.json()).detail; if (r.ok) $('xport').value = +$('xport').value + 1; loadAgents(); window.graph && graph.refresh();
+}
+async function stop(id) {
+  const r = await fetch('/agents/external/' + id + '/stop', {method: 'POST'});
+  $('xmsg').textContent = r.ok ? 'stopped' : (await r.json()).detail; loadAgents(); window.graph && graph.refresh();
+}
 async function loadAgents() {
   const a = await (await fetch('/agents')).json();
-  $('agentlist').innerHTML = a.map(x => `<li>${x.id} [${x.status}] port ${x.port ?? '-'} ${(x.spec.skills || []).join(',')}</li>`).join('');
+  $('agentlist').innerHTML = a.map(x => `<li>${x.id} [${x.status}] port ${x.port ?? '-'} ${(x.spec.skills || []).join(',')}${x.kind === 'external' ? ` queued ${x.queued} <button onclick="stop('${x.id}')">Stop</button>` : ''}</li>`).join('');
 }
 async function loadDead() {
   const d = await (await fetch('/dead')).json();
@@ -46,5 +55,6 @@ es.onmessage = m => {
   window.graph && graph.onEvent(e);
   loadAgents();
 };
+fetch('/agents/types').then(r => r.json()).then(t => $('xtype').innerHTML = t.map(n => `<option>${n}</option>`).join(''));
 loadAgents(); loadDead();
 </script></body></html>

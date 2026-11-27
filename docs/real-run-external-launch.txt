@@ -1,0 +1,120 @@
++ export A2A_DB=/tmp/demo/a2a.db BUS_BACKEND=redis PLANNER=stub UI_PORT=8765 EXTERNAL_PARK_RETRY=1
++ A2A_DB=/tmp/demo/a2a.db
++ BUS_BACKEND=redis
++ PLANNER=stub
++ UI_PORT=8765
++ EXTERNAL_PARK_RETRY=1
++ export 'PLANNER_STUB_RULES={"add":"funds","balance":"funds"}'
++ PLANNER_STUB_RULES='{"add":"funds","balance":"funds"}'
++ CORE=90191
++ uv run python -m src.main
+++ seq 50
++ for i in '$(seq 50)'
++ curl -s localhost:8765/agents
++ sleep 0.2
++ for i in '$(seq 50)'
++ curl -s localhost:8765/agents
++ sleep 0.2
++ for i in '$(seq 50)'
++ curl -s localhost:8765/agents
++ sleep 0.2
++ for i in '$(seq 50)'
++ curl -s localhost:8765/agents
++ sleep 0.2
++ for i in '$(seq 50)'
++ curl -s localhost:8765/agents
++ sleep 0.2
++ for i in '$(seq 50)'
++ curl -s localhost:8765/agents
++ sleep 0.2
++ for i in '$(seq 50)'
++ curl -s localhost:8765/agents
++ break
++ J='content-type: application/json'
++ curl -s localhost:8765/agents/types
+["boom","funds","grocery_price","queue_handler","route_call"]+ echo
+
++ curl -s -XPOST localhost:8765/agents/external/launch -H 'content-type: application/json' -d '{"type":"funds","port":9411}'
+{"agent_id":"ext-funds-818ca7","url":"http://127.0.0.1:9411","kind":"external","status":"up"}+ echo
+
+++ curl -s localhost:8765/agents
+++ python3 -c 'import sys,json;print(json.load(sys.stdin)[0]["id"])'
++ ID=ext-funds-818ca7
+++ cat /tmp/demo/runtime/9411.pid
++ ps -o pid,pgid,command -p 90209
+  PID  PGID COMMAND
+90209 90209 /opt/homebrew/Cellar/python@3.12/3.12.11/Frameworks/Python.framework/Versions/3.12/Resources/Python.app/Contents/MacOS/Python -m src.agents.external funds --port 9411
++ for i in 1 2
++ curl -s -XPOST localhost:8765/messages -H 'content-type: application/json' -d '{"text":"add 10 to alice"}'
+{"message_id":"b9e0450a1e804fdcb37213ab5587f490"}+ echo
+
++ for i in 1 2
++ curl -s -XPOST localhost:8765/messages -H 'content-type: application/json' -d '{"text":"add 10 to alice"}'
+{"message_id":"61d3468609aa4c19a21f3151a20e4be8"}+ echo
+
++ sleep 3
++ curl -s localhost:8765/agents
+[{"id":"ext-funds-818ca7","spec":{"name":"external-funds","goal_prompt":"Add or remove funds, e.g. 'add 50 to alice' or 'remove 20 from alice'.","skills":["funds"]},"port":9411,"status":"up","kind":"external","url":"http://127.0.0.1:9411","queued":0},{"id":"route_call-01a3a8","spec":{"name":"route_call-01a3a8","goal_prompt":"route a call to bob","skills":["route_call"]},"port":9106,"status":"up","kind":"managed","url":null,"queued":0},{"id":"route_call-4f7bf6","spec":{"name":"route_call-4f7bf6","goal_prompt":"route a call to bob","skills":["route_call"]},"port":9104,"status":"up","kind":"managed","url":null,"queued":0},{"id":"route_call-50f6d6","spec":{"name":"route_call-50f6d6","goal_prompt":"route a call to bob","skills":["route_call"]},"port":9105,"status":"up","kind":"managed","url":null,"queued":0},{"id":"route_call-b4b2fd","spec":{"name":"route_call-b4b2fd","goal_prompt":"route a call to bob","skills":["route_call"]},"port":9107,"status":"up","kind":"managed","url":null,"queued":0},{"id":"route_call-c75b78","spec":{"name":"route_call-c75b78","goal_prompt":"route a call to bob","skills":["route_call"]},"port":9103,"status":"up","kind":"managed","url":null,"queued":0},{"id":"route_call-daa124","spec":{"name":"route_call-daa124","goal_prompt":"route a call to bob","skills":["route_call"]},"port":9100,"status":"up","kind":"managed","url":null,"queued":0},{"id":"route_call-e96938","spec":{"name":"route_call-e96938","goal_prompt":"route a call to bob","skills":["route_call"]},"port":9101,"status":"up","kind":"managed","url":null,"queued":0},{"id":"route_call-ee6c02","spec":{"name":"route_call-ee6c02","goal_prompt":"route a call to bob","skills":["route_call"]},"port":9102,"status":"up","kind":"managed","url":null,"queued":0},{"id":"route_call-fb3b7e","spec":{"name":"route_call-fb3b7e","goal_prompt":"route a call to bob","skills":["route_call"]},"port":9108,"status":"up","kind":"managed","url":null,"queued":0}]+ echo
+
++ curl -s -XPOST localhost:8765/agents/external/ext-funds-818ca7/stop
+{"agent_id":"ext-funds-818ca7","status":"down"}+ echo
+
++ for i in 1 2 3
++ curl -s -XPOST localhost:8765/messages -H 'content-type: application/json' -d '{"text":"add 10 to alice"}'
+{"message_id":"d41de6c2a5d94d8ebdb140bc4c37af7d"}+ echo
+
++ for i in 1 2 3
++ curl -s -XPOST localhost:8765/messages -H 'content-type: application/json' -d '{"text":"add 10 to alice"}'
+{"message_id":"d0a9899dfcb14ba09636470819b175db"}+ echo
+
++ for i in 1 2 3
++ curl -s -XPOST localhost:8765/messages -H 'content-type: application/json' -d '{"text":"add 10 to alice"}'
+{"message_id":"110de37f8b5e42598c8a2935512bd0f5"}+ echo
+
++ sleep 4
++ echo '-- while stopped:'
+-- while stopped:
++ curl -s localhost:8765/agents
+[{"id":"ext-funds-818ca7","spec":{"name":"external-funds","goal_prompt":"Add or remove funds, e.g. 'add 50 to alice' or 'remove 20 from alice'.","skills":["funds"]},"port":9411,"status":"down","kind":"external","url":"http://127.0.0.1:9411","queued":3},{"id":"route_call-01a3a8","spec":{"name":"route_call-01a3a8","goal_prompt":"route a call to bob","skills":["route_call"]},"port":9106,"status":"up","kind":"managed","url":null,"queued":0},{"id":"route_call-4f7bf6","spec":{"name":"route_call-4f7bf6","goal_prompt":"route a call to bob","skills":["route_call"]},"port":9104,"status":"up","kind":"managed","url":null,"queued":0},{"id":"route_call-50f6d6","spec":{"name":"route_call-50f6d6","goal_prompt":"route a call to bob","skills":["route_call"]},"port":9105,"status":"up","kind":"managed","url":null,"queued":0},{"id":"route_call-b4b2fd","spec":{"name":"route_call-b4b2fd","goal_prompt":"route a call to bob","skills":["route_call"]},"port":9107,"status":"up","kind":"managed","url":null,"queued":0},{"id":"route_call-c75b78","spec":{"name":"route_call-c75b78","goal_prompt":"route a call to bob","skills":["route_call"]},"port":9103,"status":"up","kind":"managed","url":null,"queued":0},{"id":"route_call-daa124","spec":{"name":"route_call-daa124","goal_prompt":"route a call to bob","skills":["route_call"]},"port":9100,"status":"up","kind":"managed","url":null,"queued":0},{"id":"route_call-e96938","spec":{"name":"route_call-e96938","goal_prompt":"route a call to bob","skills":["route_call"]},"port":9101,"status":"up","kind":"managed","url":null,"queued":0},{"id":"route_call-ee6c02","spec":{"name":"route_call-ee6c02","goal_prompt":"route a call to bob","skills":["route_call"]},"port":9102,"status":"up","kind":"managed","url":null,"queued":0},{"id":"route_call-fb3b7e","spec":{"name":"route_call-fb3b7e","goal_prompt":"route a call to bob","skills":["route_call"]},"port":9108,"status":"up","kind":"managed","url":null,"queued":0}]+ echo
+
++ curl -s localhost:8765/topology
++ python3 -c 'import sys,json;print([n for n in json.load(sys.stdin)["nodes"] if n["kind"]=="external"])'
+[{'id': 'ext-funds-818ca7', 'type': 'agent', 'kind': 'external', 'status': 'down', 'queued': 3}]
++ echo '-- stop of a bad id / unknown type / busy port:'
+-- stop of a bad id / unknown type / busy port:
++ curl -s -w ' %{http_code}\n' -XPOST localhost:8765/agents/external/nope/stop
+{"detail":"no such external agent"} 404
++ curl -s -w ' %{http_code}\n' -XPOST localhost:8765/agents/external/launch -H 'content-type: application/json' -d '{"type":"zzz","port":9412}'
+{"detail":"unknown agent type 'zzz'"} 400
++ curl -s -w ' %{http_code}\n' -XPOST localhost:8765/agents/external/launch -H 'content-type: application/json' -d '{"type":"funds","port":8765}'
+{"detail":"port 8765 is already in use"} 409
++ curl -s -XPOST localhost:8765/agents/external/launch -H 'content-type: application/json' -d '{"type":"funds","port":9411}'
+{"agent_id":"ext-funds-818ca7","url":"http://127.0.0.1:9411","kind":"external","status":"up"}+ echo
+
++ sleep 6
++ echo '-- after relaunch:'
+-- after relaunch:
++ curl -s localhost:8765/agents
+[{"id":"ext-funds-818ca7","spec":{"name":"external-funds","goal_prompt":"Add or remove funds, e.g. 'add 50 to alice' or 'remove 20 from alice'.","skills":["funds"]},"port":9411,"status":"up","kind":"external","url":"http://127.0.0.1:9411","queued":0},{"id":"route_call-01a3a8","spec":{"name":"route_call-01a3a8","goal_prompt":"route a call to bob","skills":["route_call"]},"port":9106,"status":"up","kind":"managed","url":null,"queued":0},{"id":"route_call-4f7bf6","spec":{"name":"route_call-4f7bf6","goal_prompt":"route a call to bob","skills":["route_call"]},"port":9104,"status":"up","kind":"managed","url":null,"queued":0},{"id":"route_call-50f6d6","spec":{"name":"route_call-50f6d6","goal_prompt":"route a call to bob","skills":["route_call"]},"port":9105,"status":"up","kind":"managed","url":null,"queued":0},{"id":"route_call-b4b2fd","spec":{"name":"route_call-b4b2fd","goal_prompt":"route a call to bob","skills":["route_call"]},"port":9107,"status":"up","kind":"managed","url":null,"queued":0},{"id":"route_call-c75b78","spec":{"name":"route_call-c75b78","goal_prompt":"route a call to bob","skills":["route_call"]},"port":9103,"status":"up","kind":"managed","url":null,"queued":0},{"id":"route_call-daa124","spec":{"name":"route_call-daa124","goal_prompt":"route a call to bob","skills":["route_call"]},"port":9100,"status":"up","kind":"managed","url":null,"queued":0},{"id":"route_call-e96938","spec":{"name":"route_call-e96938","goal_prompt":"route a call to bob","skills":["route_call"]},"port":9101,"status":"up","kind":"managed","url":null,"queued":0},{"id":"route_call-ee6c02","spec":{"name":"route_call-ee6c02","goal_prompt":"route a call to bob","skills":["route_call"]},"port":9102,"status":"up","kind":"managed","url":null,"queued":0},{"id":"route_call-fb3b7e","spec":{"name":"route_call-fb3b7e","goal_prompt":"route a call to bob","skills":["route_call"]},"port":9108,"status":"up","kind":"managed","url":null,"queued":0}]+ echo
+
++ sqlite3 /tmp/demo/a2a.db 'select balance from funds where account='\''alice'\'''
+50.0
++ curl -s localhost:8765/dead
+[]+ echo
+
++ echo '-- kill core; agent must survive:'
+-- kill core; agent must survive:
++ kill 90191
++ sleep 2
+++ cat /tmp/demo/runtime/9411.pid
++ ps -o pid,pgid,command -p 90602
+  PID  PGID COMMAND
+90602 90602 /opt/homebrew/Cellar/python@3.12/3.12.11/Frameworks/Python.framework/Versions/3.12/Resources/Python.app/Contents/MacOS/Python -m src.agents.external funds --port 9411
+++ cat /tmp/demo/runtime/9411.pid
++ kill -TERM -90602
++ sleep 1
++ ps aux
++ grep src.agents.external
++ grep -v grep
++ echo 'no stray processes'
+no stray processes

@@ -64,7 +64,8 @@ If port 6379 is already taken (for example by a container named `a2a-reboot-redi
 6. Set `BUS_BACKEND=redis`, restart, and repeat step 5. Same behavior, different bus. Discuss the `appendfsync` trade-off here.
 
 7. Open the system graph. Click the orchestrator node to see its steps light up during a request.
-8. Start an external agent: `uv run python -m src.agents.external funds --port 9300`, register it with `curl -X POST localhost:8000/agents/external -H 'content-type: application/json' -d '{"url":"http://127.0.0.1:9300"}'`. Stop it, send messages, watch the queue badge climb and the node turn grey (DOWN). Restart it and watch the queue drain.
+8. In the UI, Agents panel: pick a type, set a port, click Launch. The agent starts as a detached process (log in `runtime/<type>-<port>.log`), registers itself and shows as a dashed-border node in the graph. Click Stop on its row: the node turns grey (DOWN). Send messages and watch the queue badge climb, then Launch again on the same port and watch it drain. Stop only works for agents the core launched; one started from the CLI must be stopped where it was started (409). API: `POST /agents/external/launch {type, port}`, `POST /agents/external/<id>/stop`. The CLI route still works:
+   Start an external agent from a terminal: `uv run python -m src.agents.external funds --port 9300`, register it with `curl -X POST localhost:8000/agents/external -H 'content-type: application/json' -d '{"url":"http://127.0.0.1:9300"}'`. Stop it, send messages, watch the queue badge climb and the node turn grey (DOWN). Restart it and watch the queue drain.
 
 Routing uses the Laya planner by default (`PLANNER=laya`, `LAYA_URL` defaults to `http://127.0.0.1:9931/v1/systemone`). `PLANNER=openai` uses an OpenAI-compatible server; tests use `PLANNER=stub`.
 
